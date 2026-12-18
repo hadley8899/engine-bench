@@ -123,6 +123,16 @@ export function ExhaustEditor({
         }
         label="Catalytic converter"
       />
+      <FormControlLabel
+        control={<Switch disabled={disabled} checked={value.tailpipeAir}
+          onChange={(e) => onChange((current) => ({ ...current, tailpipeAir: e.target.checked }))} />}
+        label="Tailpipe afterfire"
+      />
+      <FormControlLabel
+        control={<Switch disabled={disabled} checked={value.secondaryAir}
+          onChange={(e) => onChange((current) => ({ ...current, secondaryAir: e.target.checked }))} />}
+        label="Secondary-air injection"
+      />
       <p className="cranking-note">
         {silencerNotes[value.silencer]}{' '}
         {twoStroke
@@ -130,7 +140,8 @@ export function ExhaustEditor({
           : value.pressureWaves
             ? 'Primary length, collector layout and valve overlap now tune the pressure returning to each exhaust valve and can change torque.'
             : 'Pressure-wave tuning is off, so this exhaust shapes sound without changing gas exchange or power.'}{' '}
-        Unburned fuel from a misfire or the rev limiter can pop in a hot exhaust.
+        Rich exhaust can ignite as it mixes with outside air at the tip. Secondary air
+        supplies oxygen in the header. Both settings affect sound only.
       </p>
     </div>
   )

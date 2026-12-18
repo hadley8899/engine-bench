@@ -83,6 +83,10 @@ export function describeExhaust(
     changes.push(
       `Pressure waves: ${a.pressureWaves ? 'on' : 'off'} → ${b.pressureWaves ? 'on' : 'off'}`,
     )
+  if (a.tailpipeAir !== b.tailpipeAir)
+    changes.push(`Tailpipe afterfire: ${b.tailpipeAir ? 'on' : 'off'}`)
+  if (a.secondaryAir !== b.secondaryAir)
+    changes.push(`Secondary air: ${b.secondaryAir ? 'on' : 'off'}`)
   if (a.catalyst !== b.catalyst)
     changes.push(
       `Catalyst: ${a.catalyst ? 'fitted' : 'removed'} → ${b.catalyst ? 'fitted' : 'removed'}`,

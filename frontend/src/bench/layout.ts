@@ -67,7 +67,7 @@ export const SECTIONS: {
   { key: 'combustion', label: 'Combustion and knock', fields: ['combustion'] },
   { key: 'induction', label: 'Forced induction', fields: ['induction'] },
   { key: 'exhaust', label: 'Exhaust and limiter', fields: ['exhaust', 'limiterCut'] },
-  { key: 'parts', label: 'Parts and limits', fields: ['parts'] },
+  { key: 'parts', label: 'Parts and limits', fields: ['parts', 'thermalModel', 'progressiveGasket', 'dualMass', 'intakeControl', 'twinCatalysts', 'splitInjection'] },
   { key: 'conditions', label: 'Test cell', fields: [] },
 ]
 

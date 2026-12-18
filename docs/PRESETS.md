@@ -4,6 +4,8 @@ Each preset is an approximation of a real engine, calibrated to published full-l
 
 Model 1.18.0 moves every four-stroke preset to the performance polynomial valve motion. Because no cited source gives a usable piston-pocket/valve-angle clearance model for these exact variants, each stores an **inferred effective overlap-TDC room** chosen close to the prior compression-derived assumption: AXX 4.9 mm, K20A 4.0, 4G63T 5.6, SR20DET 5.4, 4A-GE 3.9, 2JZ-GTE 5.7, RB26DETT 4.9, EJ20 5.4 and LS3 4.7. This is the simulator's one-dimensional clearance input, not a claim that a physical piston pocket has that depth. Motion changed the calibrated flow curve, so the Golf/K20 cam maps and Evo boost map were re-fitted at their documented comparison points; all other four-stroke presets were remeasured.
 
+For model 1.23.0 all turbo presets use under-crown jets as an inferred cooling choice. The earlier snapshots retain their own settings. Curve checks use one second of mean brake torque after three seconds of boost settling, with normal air and warm coolant. The tests in `frontend/src/sim/presets.test.ts` record each comparison tolerance.
+
 Model 1.22.0 selects the representative RON 100 grade for the Japanese-market K20A, 4G63T, SR20DET, 4A-GE, 2JZ-GTE, RB26DETT and EJ20. This is a rounded calibration grade: [Honda's fuel guidance](https://global.honda/en/motorcycle-aftersales/plusone/202508.html) describes Japanese high-octane petrol as RON 96 or above and its [domestic comparison](https://global.honda/jp/emc/faq.html) gives premium as in the RON 99 range, so it is not a claim that every retail fill is exactly RON 100. The presets remain inside their recorded comparison tolerances after the combustion recalibration.
 
 ## VW EA113 2.0 TFSI (AXX), Golf GTI Mk5
@@ -54,7 +56,7 @@ Model 1.20.0 restores the 0.9-bar target and adds the optional torque-request ma
 
 **Pushing it.** A positive manual or Push-it boost offset deliberately bypasses the production torque request, representing the torque-monitor changes required alongside a boost tune. In five-second indestructible diagnostic holds at 4,000 RPM, +0.1 bar makes about 337 Nm with 9° mean knock retard; +0.4 bar makes about 368 Nm and reaches the 12° retard ceiling. Part failure remains a model estimate, not a prediction of what a real AXX would take.
 
-Not represented: intake manifold flaps, the dual (homogeneous split) injection used for catalyst heating, the twin catalysts' back pressure, the dual-mass flywheel, and MED 9.1 coordination beyond the boost, λ, spark, cam and torque-request maps.
+Model 1.23.0 adds the AXX manifold flaps, cold split direct injection for catalyst heating, twin catalyst back pressure and dual-mass flywheel. [SSP 337](https://www.volkspage.net/technik/ssp/ssp/SSP_337.pdf) identifies the hardware and split strategy. The actuator schedules, catalyst loss, thermal response and spring characteristics are inferred in [SIMULATION.md](SIMULATION.md). MED 9.1 coordination remains approximate. At 1,000/1,500/2,000/3,000/4,000/4,500/5,500/6,500 RPM the model gives 170/238/282/280/281/280/255/219 Nm.
 
 ## Honda K20A, Civic Type R FD2
 
@@ -93,19 +95,16 @@ With model 1.18.0 the preset makes 160, 185, 200, 191, 216, 223, 213 and 189 Nm 
 
 ### Sources
 
-1. auto-data.net and carsart.net listings for the Evolution VIII 2.0 4WD: 1,997 cc, 85 × 88 mm, 8.8:1, 280 hp, 383 Nm at 3,500 RPM. Secondary sources.
-2. Peak power at 6,500 RPM appears only in secondary listings. Japanese catalogue torque is often quoted as 40.0 kgf·m (392 Nm); that was not confirmed, so the preset uses 383 Nm.
-
-No manufacturer torque curve was found, so the preset is calibrated to the two rated points only.
+[Mitsubishi’s January 2003 Japanese brochure 3SXGA8A031, spread 8](https://www.nengun.com/oem/mitsubishi/lancer-evolution-viii-ct9a/lancer-evolution-viii-january-2003-brochure) confirms 392 Nm at 3,500 RPM and 206 kW at 6,500 RPM. This supersedes the secondary 383 Nm listing. The black torque trace uses the right-hand N·m scale. Intermediate values below are approximate visual readings, rounded to about 5 Nm.
 
 ### Values
 
 | Field | Value | Basis |
 | --- | --- | --- |
-| Bore × stroke, compression | 85 × 88 mm, 8.8:1 | Sourced (secondary) |
+| Bore × stroke, compression | 85 × 88 mm, 8.8:1 | Mitsubishi specifications |
 | Rod length | 150 mm | Inferred |
 | Turbo | TD05HR-sized: 56 mm compressor, 0.00033 m² turbine, 200,000 RPM rated | Inferred; turbine calibrated |
-| Boost | 1.25 bar at 3,000 RPM, tapering to 1.05 bar at 6,500 (map) | Calibrated; similar to commonly reported Evo VIII boost |
+| Boost | 0.8 bar at 2,500 RPM, 1.18 at 3,000, 0.97 at 6,500 (map) | Calibrated; similar to commonly reported Evo VIII boost |
 | Mixture | λ 1 to 3,000 RPM, 0.88 at 4,000, 0.84 from 6,000 at full load (map) | Inferred |
 | Intercooler | Effectiveness 0.7, 8 kPa drop | Inferred: front-mounted |
 | Injectors, pump | 560 cc/min, 190 L/h | Inferred |
@@ -113,16 +112,14 @@ No manufacturer torque curve was found, so the preset is calibrated to the two r
 
 ### Calibration and deviation
 
-With model 1.18.0 the preset makes 383 Nm at 3,500 RPM against the rated 383 Nm. At 6,500 RPM it makes 305 Nm (207.6 kW) against 302 Nm (206 kW). Between those points the shape is the model's own: 387 Nm at 2,500 RPM and 354 at 5,500. Unlike the Golf, this preset reaches its rated torque at roughly the real boost, so the model's boosted overestimate (see the Golf) is not consistent between engines. On stock parts, a boost push at 4,300 RPM cracks a cast piston at 1.4 bar above the map.
+At 500 RPM intervals from 1,000 through 7,000 RPM, the reference is 140, 185, 240, 310, 380, 392, 390, 380, 360, 345, 325, 302 and 275 Nm. Model 1.23.0 gives 172, 196, 239, 318, 382, 391, 389, 377, 364, 349, 328, 303 and 273 Nm. The largest discrepancy is +32 Nm at 1,000 RPM, before useful boost. At 2,500 RPM the previous 388 Nm falls to 318 Nm with the revised boost ramp.
 
 ## Nissan SR20DET, Silvia S15 Spec-R
 
 ### Sources
 
-1. goo-net-exchange.com catalogue listings for the S15 Silvia Spec-R: 86.0 × 86.0 mm, 1,998 cc, 8.5:1, 250 PS (184 kW) at 6,400 RPM, 28.0 kgf·m (275 N·m) at 4,800 RPM. The Spec-S's 225 PS figure is for the variant without the larger turbo.
-2. Wikipedia's SR20DET applications table: T28BB turbocharger with VTC on the S15 Spec-R.
-
-No manufacturer torque curve was found; calibrated to the two rated points.
+1. [Nissan’s December 2000 Japanese brochure, spread 12](https://www.nengun.com/oem/nissan/silvia-s15/silvia-december-2000-brochure) shows separate performance plots for the manual and automatic SR20DET and naturally aspirated SR20DE. The leftmost plot is the 184 kW six-speed Spec-R. The 165 kW number belongs to the turbo automatic.
+2. [HKS S15 NVCS setup](https://www.hks-power.co.jp/product/electronics/computer/f-con/vpro-pw-set/valtai_doc/NISSAN_SR20DET_S15_NVCS.pdf) publishes 1,050/5,700 RPM switch points and a 1,250 μs injection condition for an aftermarket ECU. The preset samples the RPM schedule on the existing 500 RPM grid. The 20° angle remains inferred and the injection-duration gate is omitted. No corresponding factory load table or FD2 K20A production i-VTC table was found.
 
 ### Values
 
@@ -131,15 +128,14 @@ No manufacturer torque curve was found; calibrated to the two rated points.
 | Bore × stroke, compression | 86 × 86 mm, 8.5:1 | Sourced |
 | Rod length | 136.3 mm | Inferred |
 | Turbo | T28-sized ball bearing: 54 mm compressor, 0.0006 m² turbine | Inferred; turbine calibrated |
-| Boost | 0.55 bar at 3,000 RPM, 0.58 at 4,800, 0.8 at 6,400 (map) | Calibrated |
+| Boost | 0.42 bar at 3,000 RPM, 0.51 at 4,800, 0.77 at 6,500 (map) | Calibrated |
 | Mixture | λ 0.92 at 4,000 to 0.86 from 6,000 RPM at full load (map) | Inferred |
-| Cam | One profile with VTC (1.13.0): the intake phaser advances 20° between 1,500 and 5,000 RPM | VTC sourced (2); its switch speeds and angle inferred |
-| Boost (1.13.0) | 0.45 bar at 3,000 RPM, 0.52 at 4,800, 0.8 at 6,400 (map) | Calibrated, lowered from 1.12.0's 0.55–0.58 because VTC adds mid-range torque |
+| Cam | One profile with VTC. Intake map commands 20° at 1,500 through 5,500 RPM | HKS speed window (2), interpolated edges and estimated angle |
 | Rev limit / mechanical limit | 7,500 / 8,000 RPM | Inferred |
 
 ### Calibration and deviation
 
-With VTC and model 1.18.0 the preset makes 274 Nm at 4,800 RPM against the rated 275 Nm, and 278 Nm (186.0 kW) at 6,400 RPM against 274 Nm (184 kW). Its broad plateau remains the model's own because no published curve was found. On stock parts, a boost push at 4,500 RPM cracks a cast piston at 1.8 bar above the map.
+At 500 RPM intervals from 1,500 through 7,000 RPM, approximate manual-curve readings are 175, 220, 250, 265, 270, 270, 275, 275, 275, 275, 275 and 250 Nm. Model 1.23.0 gives 197, 223, 252, 271, 278, 280, 277, 272, 263, 276, 277 and 251 Nm. The small printed chart supports a broad trend only. The largest discrepancy is about +22 Nm at 1,500 RPM. Separate tests retain the exact rated torque point and torque calculated from rated power.
 
 ## Toyota 4A-GE (16-valve), AE86
 
@@ -161,7 +157,7 @@ No manufacturer torque curve was found; calibrated to the two Japanese rated poi
 
 ### Calibration and deviation
 
-With model 1.18.0, at 5,200 RPM the preset makes 150 Nm against the rated 149 Nm. At 6,600 RPM it makes 130 Nm (89.6 kW) against 127 Nm (88 kW). Not represented: T-VIS, the intake runner valve that improved low-speed torque.
+With model 1.18.0, at 5,200 RPM the preset makes 150 Nm against the rated 149 Nm. At 6,600 RPM it makes 130 Nm (89.6 kW) against 127 Nm (88 kW). Model 1.23.0 adds T-VIS. The [Club4AG technical discussion](https://www.club4ag.com/forums/viewtopic.php?t=12342) describes the paired ports. The 4,200 RPM changeover is a representative estimate. At 3,000 RPM the simulated torque rises from 143 to 154 Nm. Above the switch the original rated points still apply. The source search found other markets, gross ratings and competition engines, but no readable full stock curve matching the 88 kW Japanese net variant. Its intermediate torque remains unverified.
 
 ## Yamaha RD350LC (4L0)
 

@@ -558,3 +558,38 @@ User report: the page jumped as status messages appeared, moving controls under 
 - Numerical regression: all 20 Vitest files and 285 tests pass. The production build, schema export and `git diff --check` pass. Lint has no errors and retains the existing `BenchPage.tsx` cleanup warning; Vite retains its existing environment, dependency-comment and chunk-size warnings.
 - Browser: the six earlier Stage 12.1–12.7 cases pass in Chromium and Firefox in the combined run; after correcting the new case's section label, Stage 12.8 passes in both browsers too. The isolated schema-10 persistence run passes four cases across Chromium and Firefox: RON 100, cam motion, valve relief, maps and immutable run history survive save/reload, and the API stops afterward. Backend: 35 Pest tests and 196 assertions pass in Docker.
 - Cost (`npm run benchmark`, Node, 128-frame blocks against the 2.667 ms audio budget): inline-four at 4,000 RPM 0.145 ms median / 1.073 ms p99 and V8 at 8,400 RPM 0.522 / 0.729 ms. Tuned two-stroke twin/V-twin p99 reaches 2.64–2.66 ms and remains the tightest path. The complete sweep simulates 11.58 s in 0.570 s and returns 46 samples.
+
+## Stage 12 thermal, mechanical and release checks (1.23.0, schema 11, 18 December 2026)
+
+### Support and measured limits
+
+The supported desktop target for this release is Chromium 156 or Firefox 157 on macOS Apple silicon, tested on an M5 Pro. Use localhost or HTTPS for Web Audio and the clipboard. The bench needs JavaScript modules, Web Workers, AudioWorklet, WebGL 2 for 3D, and gzip Compression Streams for build links. A manual link field is available when clipboard access fails. Other systems and mobile devices have no measured real-time guarantee.
+
+On this machine `npm run benchmark` with Node 24.21.0 timed 2,000 blocks per point after a one-second warm-up. Each 128-frame block has 2.667 ms at 48 kHz. The table shows a selection of actual measurements. Part of the twin run overlapped local browser test setup.
+
+| Engine | RPM | Median ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Four-stroke inline-four | 4,000 | 0.124 | 0.161 |
+| Four-stroke V8 | 8,400 | 0.416 | 0.532 |
+| Tuned two-stroke single | 12,500 | 1.245 | 1.657 |
+| Parallel twin | 12,500 | 2.614 | 3.445 |
+| V-twin | 9,000 | 2.553 | 3.454 |
+
+The Road sweep returned 46 samples in 0.595 s for 11.581 s of simulated time. Four-strokes and the single fit the Node p99 budget here. Treat two-stroke twins as best-effort live audio, with Quick test available for silent results. These are CPU timings. They exclude browser scheduling and rendering.
+
+The Playwright release check in `tests/stage12.spec.ts` starts a Golf, operates the twin-catalyst switch by keyboard, observes requestAnimationFrame for three seconds with the live bench visible and times a 1,800–2,600 RPM worker pull from click to completed summary. Headless Chromium 156.0.8078.4 with SwiftShader measured 9 FPS, 295 ms p95 frame interval and 963 ms to completion. Firefox 157.0 measured 12 FPS, 124 ms p95 and 1,965 ms. Both showed a coarse 3 ms audio peak against the 2.67 ms budget. The timer is quantised to whole milliseconds. These data cannot establish glitch-free playback or predict hardware-accelerated frame rates. Stage 13 owns rendering budgets.
+
+### Numerical observations
+
+- At full throttle and 5,000 RPM after 16 s, measured maximum crown temperatures with and without jets were 277/328 °C for the workshop hot hatch and 302/361 °C for the Evo. Neither boost nor torque is calibrated via crown temperature. The hot hatch's average inlet probe over the last second was 926 °C, with instantaneous manifold pulses reaching 998 °C. Limits and sources are in [SIMULATION.md](SIMULATION.md).
+- A controlled 165 bar gasket overload on cylinder 2 opens a leak after 0.75 s. The regression compares the running core with a fresh one, checks torque loss, live transfer, indestructible protection, an eventual terminal failure and one recorded pull warning. Session-independent wear is excluded to keep repeated builds comparable.
+- At 3,000 RPM the AE86 gains about 11 Nm with T-VIS. The Golf tests compare cold single and split injection, warm shutoff, pressure upstream of twin catalysts, flap response and free versus constrained flywheel behavior. [PRESETS.md](PRESETS.md) records the brochure comparisons and source gaps.
+- Separate hot λ 0.85 holds exercise each added oxygen source in isolation. The earlier oxygen-limited exhaust remains quiet. This verifies generated afterfire events. The new sound has no separate human listening sign-off.
+
+### Regression and persistence
+
+- `npm test -- --maxWorkers=4` passed 315 tests in 20 files in 147.19 s, including 94 preset/equipment cases. The older four-stroke hashes still cover both the legacy and pre-schema-11 definitions, including crown temperature and worst stress. The two revised ECU maps are reconstructed explicitly for these historical checks.
+- `npm run schemas` generated identical frontend and backend schema sets. Docker Laravel tests passed 36 cases with 206 assertions against the guarded test database. The isolated storage script passed eight cases across Chromium and Firefox in 2.2 minutes and stopped the test API. These include sign-in, historical revisions, two-stroke storage, multibank maps and immutable results, plus the turbo map, oil jets and progressive gasket setting.
+- `npm run build` and `npm run lint` passed. Vite still reports dependency annotation and large-chunk warnings. The production JS entry was 1,810 kB uncompressed and 540 kB gzip.
+- Focused Chromium and Firefox checks exercise the gzip recipe link in a second tab, both recipient choices, invalid input, the unverified full-run download, audio suspension and a forced mid-pull worker failure. After the fault both browsers retained a non-empty aborted run with its reason and completed a replacement pull without a page reload.
+- The full Chromium suite passed all 48 enabled cases. The four storage cases passed in the isolated run. The Firefox full-suite run was stopped at the user’s request. Focused Firefox release and storage results above still apply.

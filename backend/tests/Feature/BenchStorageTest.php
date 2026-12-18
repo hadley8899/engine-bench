@@ -111,6 +111,26 @@ it('accepts fuel-system builds and rejects invalid fuel settings', function () {
     expect(EngineBuild::query()->count())->toBe(2);
 });
 
+it('stores schema 11 equipment and rejects incompatible combinations', function () {
+    [, , $token] = createAuthenticatedCompanyUser();
+    $recipe = benchRecipe();
+    $recipe['engine'] = array_replace($recipe['engine'], [
+        'schemaVersion' => 11, 'thermalModel' => 'oilJets', 'progressiveGasket' => true,
+        'intakeControl' => 'tumble', 'dualMass' => true, 'twinCatalysts' => true,
+        'splitInjection' => true,
+    ]);
+    $this->withToken($token)->postJson('/api/auth/builds', $recipe)->assertUnprocessable()
+        ->assertJsonValidationErrors('engine.splitInjection');
+    $recipe['engine']['fuelSystem'] = ['kind' => 'direct', 'transientCorrection' => true, 'overrunCut' => false];
+    $this->withToken($token)->postJson('/api/auth/builds', $recipe)->assertCreated()
+        ->assertJsonPath('revision.engine.thermalModel', 'oilJets')
+        ->assertJsonPath('revision.engine.progressiveGasket', true);
+    $recipe['engine']['cycle'] = 'two-stroke';
+    $this->withToken($token)->postJson('/api/auth/builds', $recipe)->assertUnprocessable()
+        ->assertJsonValidationErrors('engine.cycle');
+    expect(EngineBuild::query()->count())->toBe(1);
+});
+
 it('preserves old build revisions and rejects stale concurrent saves', function () {
     [, , $token] = createAuthenticatedCompanyUser();
     $original = benchRecipe();

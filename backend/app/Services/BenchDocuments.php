@@ -35,6 +35,21 @@ class BenchDocuments
             throw ValidationException::withMessages(['engine.rodLength' => 'Rod length must be at least 0.75 × stroke.']);
         }
 
+        $split = $e['splitInjection'] ?? false;
+        $twins = $e['twinCatalysts'] ?? false;
+        if ($split && ($e['fuelSystem']['kind'] ?? 'port') !== 'direct') {
+            throw ValidationException::withMessages(['engine.splitInjection' => 'Split heating requires direct injection.']);
+        }
+        if (($split || $twins) && ! ($e['exhaust']['catalyst'] ?? true)) {
+            throw ValidationException::withMessages(['engine.exhaust' => 'The selected equipment requires a catalyst.']);
+        }
+        if (($e['cycle'] ?? 'four-stroke') === 'two-stroke' && (
+            $split || $twins || ($e['dualMass'] ?? false) || ($e['thermalModel'] ?? 'legacy') === 'oilJets'
+            || ($e['intakeControl'] ?? 'fixed') !== 'fixed'
+        )) {
+            throw ValidationException::withMessages(['engine.cycle' => 'The selected equipment requires a four-stroke.']);
+        }
+
         return ['engine' => $e, 'conditions' => $c];
     }
 

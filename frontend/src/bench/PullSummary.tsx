@@ -1,4 +1,5 @@
-import { Chip, Stack } from '@mui/material'
+import { downloadJSON } from './sharing'
+import { Button, Chip, Stack } from '@mui/material'
 import type { Run } from '../sim/schema'
 import { NumberField } from './NumberField'
 import { formatFixed, fromKw, fromNm } from './units'
@@ -42,6 +43,19 @@ export function PullSummary({
           {run.samples.length} points · {run.procedure.kind}
         </span>
       </Stack>
+      {run.status !== 'running' && (
+        <Button
+          size="small"
+          onClick={() => downloadJSON('engine-bench-run.json', {
+            format: 'engine-bench/run/1',
+            verification: 'unverified',
+            run,
+          })}
+        >
+          Export unverified run
+        </Button>
+      )}
+      {run.warnings.map((warning) => <p key={warning}>{warning}</p>)}
       {p && (
         <>
           <strong>

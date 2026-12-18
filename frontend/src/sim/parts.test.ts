@@ -4,6 +4,7 @@ import { DynoTest } from './dyno'
 import { partsInertia, Stress } from './parts'
 import { PushTest } from './push'
 import {
+  defaultProcedure,
   engineSchema,
   normalConditions,
   roadEngine,
@@ -170,4 +171,69 @@ describe('parts, stress and failures', () => {
     expect(steps.length).toBeGreaterThan(1)
     expect(steps[1].boost).toBeGreaterThan(steps[0].boost)
   }, 60000)
+})
+
+describe('thermal protection and partial damage', () => {
+  it('keeps old limits and sudden failure for a schema 10 snapshot', () => {
+    const legacy = engineSchema.parse({
+      ...hatch, schemaVersion: 10, thermalModel: undefined, progressiveGasket: undefined,
+    })
+    expect(legacy.thermalModel).toBe('legacy')
+    expect(legacy.progressiveGasket).toBe(false)
+    expect(limits(legacy)).toMatchObject({ crown: 710, turbineTemperature: 1373 })
+    expect(limits(hatch)).toMatchObject({ crown: 633.15, turbineTemperature: 1323.15 })
+  })
+
+  it('cools a boosted piston without changing torque or exhaust gas', () => {
+    const jets = hold(hatch, 5000, 16, true).core
+    const splash = hold({ ...hatch, thermalModel: 'splash' }, 5000, 16, true).core
+    const crown = jets.cylinders[0].thermal.crown
+    expect(crown - 273.15).toBeGreaterThan(270)
+    expect(crown - 273.15).toBeLessThan(350)
+    expect(splash.cylinders[0].thermal.crown - crown).toBeGreaterThan(40)
+    expect(jets.torque).toBe(splash.torque)
+    expect(jets.induction.exhaustTemperature).toBe(splash.induction.exhaustTemperature)
+    expect(jets.induction.inletProbe - 273.15).toBeGreaterThan(875)
+    expect(jets.induction.inletProbe - 273.15).toBeLessThan(975)
+  }, 60000)
+
+  function overload(stress: Stress, protectedMode = false) {
+    stress.peak[1] = 16500000
+    stress.closeCycle(1)
+    const zero = [0, 0, 0, 0]
+    for (let i = 0; i < 800; i++)
+      stress.update(0.001, i / 1000, 3000, zero, zero, 0, 300, protectedMode)
+  }
+
+  it('loses compression on the overloaded cylinder until rebuilt', () => {
+    const damaged = new EngineCore(roadEngine, normalConditions)
+    overload(damaged.stress)
+    expect(damaged.stress.telemetry(false).leakingCylinders).toEqual([2])
+    const live = EngineCore.continueFrom(damaged, roadEngine, normalConditions)
+    const fresh = new EngineCore(roadEngine, normalConditions)
+    for (const core of [live, fresh]) {
+      core.sound = false
+      core.setControls({ ignition: true, throttle: 1, holdRpm: 3000 })
+      for (let i = 0; i < 96000; i++) core.step()
+      expect(core.stress.failure).toBeNull()
+    }
+    expect(live.stress.leakingMask).toBe(2)
+    expect(fresh.stress.leakingMask).toBe(0)
+    expect(live.torque).toBeLessThan(fresh.torque - 1)
+    overload(damaged.stress)
+    expect(damaged.stress.failure?.key).toBe('headGasket')
+  })
+
+  it('protects indestructible builds and records damage once in a pull', () => {
+    const stress = new Stress(roadEngine)
+    overload(stress, true)
+    expect(stress.leakingMask).toBe(0)
+    const test = new DynoTest(roadEngine, normalConditions, {
+      ...defaultProcedure, startRpm: 2000, endRpm: 3000,
+    })
+    overload(test.core.stress)
+    test.advance(480)
+    expect(test.run.warnings).toHaveLength(1)
+    expect(test.run.warnings[0]).toContain('cylinder 2')
+  })
 })

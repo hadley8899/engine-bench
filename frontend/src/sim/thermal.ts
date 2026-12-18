@@ -68,13 +68,16 @@ export class CylinderThermal {
     pistonArea: number,
     flowScale: number,
     knock: number,
+    jetFlow = 0,
   ) {
     const oil = coolant + OIL_ABOVE_COOLANT
     const crownG = CROWN_CONDUCTANCE * pistonArea
+    // Oil spray adds a parallel heat path without changing piston mass.
+    const cooledG = crownG + 1650 * jetFlow * pistonArea
     const headG = HEAD_CONDUCTANCE * pistonArea
     const crownIn = (this.crownHeat / dt) * (1 + KNOCK_HEAT * knock)
     this.crown +=
-      ((crownIn - crownG * (this.crown - oil)) * dt) / (crownG * CROWN_TIME)
+      ((crownIn - cooledG * (this.crown - oil)) * dt) / (crownG * CROWN_TIME)
     this.head +=
       ((this.headHeat / dt - headG * (this.head - coolant)) * dt) /
       (headG * HEAD_TIME)

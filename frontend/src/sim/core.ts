@@ -20,7 +20,7 @@ import type { Road } from './road'
 import type { InductionTelemetry } from './induction'
 import { FUELS, FuelDelivery, LEAN_MISFIRE, RICH_MISFIRE } from './fuel'
 import { BurnedGas, FREEZE } from './chemistry'
-import { partsInertia, Stress, VALVE_SPRINGS } from './parts'
+import { leakGasket, partsInertia, Stress, VALVE_SPRINGS } from './parts'
 import {
   clearanceRatio,
   emptyEvents,
@@ -115,6 +115,7 @@ export type Telemetry = {
   throttle: number
   manifold: number
   coolant: number
+  catalyst?: { temperature: number; heating: boolean; loss: number }
   limited: boolean
   warning: string
   pressures: number[]
@@ -170,6 +171,8 @@ interface Cylinder {
   fresh: number
   /** Fuel arrived with the fresh charge this cycle, kg. */
   fuel: number
+  lateFuel: number
+  lateCooling: number
   heat: number
   burn: number
   phase: number
@@ -329,6 +332,10 @@ export class EngineCore {
   private pistonSpeedPerRpm: number
   /** Crank inertia including any parts heavier or lighter than stock. */
   private inertia: number
+  private secondarySpeed = 0
+  private springTwist = 0
+  catalystTemperature: number
+  heatingCatalyst = false
   private frictionStatic: number
   /** Estimated speed at which the fitted springs lose valve control. */
   private valveFloatLimit: number
@@ -407,6 +414,7 @@ export class EngineCore {
     this.woschniBore = 3.26 * engine.bore ** -0.2
     this.manifold = conditions.pressure
     this.coolant = conditions.coolant
+    this.catalystTemperature = conditions.coolant
     const air = atmosphere(conditions)
     this.oxygen = air.oxygenMassFraction
     this.airDensity = air.density
@@ -451,6 +459,8 @@ export class EngineCore {
         energy: mass * internalEnergy(conditions.temperature),
         fresh: 0,
         fuel: 0,
+        lateFuel: 0,
+        lateCooling: 0,
         heat: 0,
         burn: 1,
         phase: wrap(-phase),
@@ -509,6 +519,9 @@ export class EngineCore {
     core.absorbedTorque = previous.absorbedTorque
     core.manifold = previous.manifold
     core.coolant = previous.coolant
+    core.catalystTemperature = previous.catalystTemperature
+    core.secondarySpeed = previous.engine.dualMass ? previous.secondarySpeed : previous.omega
+    core.springTwist = previous.engine.dualMass ? previous.springTwist : 0
     core.limited = previous.limited
     core.starterStalled = previous.starterStalled
     core.stallTime = previous.stallTime
@@ -557,6 +570,8 @@ export class EngineCore {
       cyl.energy = old.energy * scale
       cyl.fresh = old.fresh * scale
       cyl.fuel = old.fuel * scale
+      cyl.lateFuel = old.lateFuel * scale
+      cyl.lateCooling = old.lateCooling * scale
       cyl.heat = old.heat * scale
       cyl.unburned = old.unburned * scale
       cyl.spareAir = old.spareAir * scale
@@ -726,6 +741,15 @@ export class EngineCore {
       this.exhaustPhase,
       this.valves,
     )
+    // A closed T-VIS butterfly removes one of two parallel runners.
+    // A tumble flap obstructs part of the port at light load only.
+    const tvis = e.intakeControl === 'tvis' && rpm < 4200
+    const tumble = e.intakeControl === 'tumble' && rpm < 3000 && throttle < 0.45
+    const runnerGain = tvis ? this.runnerGain * 0.5 : this.runnerGain
+    const portArea = valves.intakeArea * (tvis ? 0.76 : tumble ? 0.7 : 1)
+    this.heatingCatalyst = e.splitInjection && this.coolant < 333.15 &&
+      this.catalystTemperature < 623.15 && rpm > 600 && throttle < 0.5
+    if (e.splitInjection) this.fuel.setLambda(this.heatingCatalyst ? 1 : this.targetLambda)
     const intakeClose = valves.intakeClose
     const exhaustClose = valves.exhaustClose
     const turbo = induction.config.kind === 'turbo'
@@ -769,7 +793,7 @@ export class EngineCore {
           : this.intakeEnthalpy
     const intakeDensity =
       (this.airDensity * c.temperature) / (c.pressure * intakeTemperature)
-    const meanBackPressure = turbo ? induction.exhaustPressure : c.pressure
+    const meanBackPressure = turbo ? induction.exhaustPressure : c.pressure + induction.catalystLoss
     const backTemperature = turbo
       ? induction.exhaustTemperature
       : EXHAUST_BACKFLOW_TEMPERATURE
@@ -847,7 +871,7 @@ export class EngineCore {
                 valves.motion,
                 valveFloat,
               ),
-          ) * valves.intakeArea
+          ) * portArea
         const exhaust =
           Math.min(
             1,
@@ -861,6 +885,8 @@ export class EngineCore {
                 valveFloat,
               ),
           ) * valves.exhaustArea
+        if ((this.stress.leakingMask & (1 << i)) && inlet === 0 && exhaust === 0)
+          leakGasket(cyl, pressure, c.pressure, temperature * moles, outflowEnthalpy, this.pistonArea, dt)
         // Enthalpy transport across each open valve; reverse flow is supported.
         if (inlet > 0) {
           // Lumped runner: gas momentum driven by manifold-to-cylinder
@@ -868,12 +894,12 @@ export class EngineCore {
           // implicitly so a nearly closed valve stays stable; capped at the
           // valve's choked flow.
           const drive =
-            cyl.runner + this.runnerGain * dt * (this.manifold - pressure)
+            cyl.runner + runnerGain * dt * (this.manifold - pressure)
           const density =
             drive >= 0
               ? intakeDensity * this.manifold
               : cyl.mass / previousVolume
-          const loss = (this.runnerGain * dt) / (2 * density * inlet * inlet)
+          const loss = (runnerGain * dt) / (2 * density * inlet * inlet)
           const size = Math.abs(drive)
           let flow =
             (Math.sign(drive) * 2 * size) / (1 + Math.sqrt(1 + 4 * loss * size))
@@ -1015,8 +1041,21 @@ export class EngineCore {
             this.exhaustFlow[i] -= dm
           }
         }
+        // Meter the second direct-injection pulse from the trapped charge.
+        // Defer its evaporative cooling until 60 degrees before firing TDC.
+        if (intakeClosing && this.heatingCatalyst) {
+          cyl.lateFuel = cyl.fuel * 0.25
+          cyl.fuel -= cyl.lateFuel
+          cyl.lateCooling = cyl.fresh * fuel.cylinderCooling * 0.25
+          cyl.energy += cyl.lateCooling
+        }
+        if (cyl.lateFuel > 0 && previousDeg < 660 && deg >= 660) {
+          cyl.fuel += cyl.lateFuel
+          cyl.energy -= cyl.lateCooling
+          cyl.lateFuel = cyl.lateCooling = 0
+        }
         // Without maps the spark stays before top dead centre, as in 1.6.0.
-        const advance = Math.max(
+        const advance = this.heatingCatalyst ? -5 : Math.max(
           maps ? MIN_ADVANCE : 1,
           this.sparkAdvance + (this.controls.advanceOffset ?? 0) - cyl.retard,
         )
@@ -1051,6 +1090,8 @@ export class EngineCore {
             e.combustion.burnRate === 'fixed'
               ? e.burnDuration
               : this.burnAngle(cyl, lambda, temperature, pressure, rpm)
+          // Charge motion from the low-load flap accelerates the flame.
+          if (tumble) cyl.duration *= 0.95
           // Unlit fuel leaves with the exhaust, weighted by how readily it
           // can afterfire: a charge too lean to light here barely burns
           // there, and fuel beyond the oxygen available needs tailpipe air.
@@ -1167,11 +1208,23 @@ export class EngineCore {
               )
             : 0)
         this.absorbedTorque = load
-        this.omega = Math.max(
-          0,
-          this.omega +
-            ((indicated - friction - load + starter) / this.inertia) * dt,
-        )
+        if (e.dualMass) {
+          // Split the specified inertia, preserving total angular momentum.
+          // The secondary carries the external load through a damped spring.
+          const slip = this.omega - this.secondarySpeed
+          const coupling = this.inertia * (6000 * this.springTwist + 32 * slip)
+          this.springTwist += slip * dt
+          this.secondarySpeed = Math.max(0, this.secondarySpeed +
+            ((coupling - load) / (0.35 * this.inertia)) * dt)
+          this.omega = Math.max(0, this.omega +
+            ((indicated - friction + starter - coupling) / (0.65 * this.inertia)) * dt)
+        } else {
+          this.omega = Math.max(
+            0,
+            this.omega +
+              ((indicated - friction - load + starter) / this.inertia) * dt,
+          )
+        }
       } else {
         // Speed-controlled dynamometer: constraint reaction includes rotational acceleration.
         const target = rpmToOmega(this.controls.holdRpm)
@@ -1179,6 +1232,8 @@ export class EngineCore {
         this.absorbedTorque =
           indicated - friction - this.inertia * acceleration
         this.omega = target
+        this.secondarySpeed = target
+        this.springTwist = 0
       }
       absorbed += this.absorbedTorque / n
       this.angle = wrap(this.angle + da)
@@ -1190,6 +1245,16 @@ export class EngineCore {
     if (this.heatedIntakePort) {
       const flow = Math.max(0, freshMass / this.dt)
       this.portFlow += ((flow - this.portFlow) * this.dt) / 0.05
+    }
+    if (e.twinCatalysts) {
+      // Two bricks in series. Filter the squared flow loss over 80 ms.
+      const flow = turbo ? induction.tailpipeFlow : Math.max(0, portMass / this.dt)
+      const loss = Math.min(30000, 6000 * (flow / 0.15) ** 2)
+      induction.catalystLoss += (loss - induction.catalystLoss) * (this.dt / 0.08)
+    } else induction.catalystLoss = 0
+    if (e.exhaust.catalyst && portMass > 0) {
+      const gas = portEnergy / portMass
+      this.catalystTemperature += (gas - this.catalystTemperature) * Math.min(1, portMass * 1.5)
     }
     induction.step(
       this.dt,
@@ -1266,6 +1331,7 @@ export class EngineCore {
           this.pistonArea,
           this.exhaustReference,
           cyl.knockIntensity,
+          e.thermalModel === 'oilJets' ? Math.min(1, rpm / 2500) : 0,
         )
         this.crowns[i] = cyl.thermal.crown
         this.knocks[i] = cyl.knockIntensity
@@ -1289,7 +1355,7 @@ export class EngineCore {
         this.crowns,
         this.knocks,
         omegaToRpm(induction.shaftOmega),
-        induction.exhaustTemperature,
+        e.thermalModel === 'legacy' ? induction.exhaustTemperature : induction.inletProbe,
         this.controls.indestructible ?? false,
         this.clearance,
       )
@@ -1453,6 +1519,11 @@ export class EngineCore {
       throttle: this.controls.throttle,
       manifold: this.manifold,
       coolant: this.coolant,
+      catalyst: this.engine.exhaust.catalyst ? {
+        temperature: this.catalystTemperature,
+        heating: this.heatingCatalyst,
+        loss: this.induction.catalystLoss,
+      } : undefined,
       limited: this.limited,
       warning: this.warning,
       traces: this.traces.map((t) => Array.from(t)),
@@ -1486,7 +1557,7 @@ export class EngineCore {
       },
       ecu: {
         maps: !!this.engine.management,
-        advance: this.sparkAdvance,
+        advance: this.heatingCatalyst ? -5 : this.sparkAdvance,
         cam:
           this.engine.camSwitch || this.engine.cams?.high
             ? this.highCam
@@ -1496,7 +1567,7 @@ export class EngineCore {
         camPhase: this.engine.cams?.phasers
           ? { intake: this.intakePhase, exhaust: this.exhaustPhase }
           : null,
-        lambda: this.targetLambda,
+        lambda: this.heatingCatalyst ? 1 : this.targetLambda,
         boostTarget:
           this.induction.config.kind === 'turbo'
             ? this.induction.boostTarget

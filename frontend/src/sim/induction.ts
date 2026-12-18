@@ -51,6 +51,8 @@ export class InductionSystem {
   chargeTemperature: number
   exhaustPressure: number
   exhaustTemperature: number
+  inletProbe: number
+  catalystLoss = 0
   shaftOmega = 0
   wastegate = 0
   surge = false
@@ -97,7 +99,7 @@ export class InductionSystem {
     this.outlet = this.supply = conditions.pressure
     this.chargeTemperature = conditions.temperature
     this.exhaustPressure = conditions.pressure
-    this.exhaustTemperature = conditions.temperature
+    this.inletProbe = this.exhaustTemperature = conditions.temperature
     const size = displacement(engine)
     // Pipes and intercooler hold about twice the displacement; the turbo
     // manifold about one displacement. Never so small the plenum is stiff.
@@ -295,7 +297,7 @@ export class InductionSystem {
     energy: number,
     compressorPower: number,
   ) {
-    const pa = this.ambient
+    const pa = this.ambient + this.catalystLoss
     this.exhaustMass += mass
     this.exhaustEnergy += energy
     let t = temperatureFromEnergy(this.exhaustEnergy / this.exhaustMass)
@@ -344,12 +346,14 @@ export class InductionSystem {
     p = (this.exhaustMass * R * t) / this.exhaustVolume
     // A turbine far too small for the engine traps the exhaust; say so
     // instead of letting the cylinders fail with a generic range error.
-    if (p > 30 * pa || t > 2500)
+    if (p > 30 * this.ambient || t > 2500)
       throw new Error(
         'Turbine too small for this engine: exhaust back pressure or temperature left the supported range. Increase the turbine nozzle area.',
       )
     this.exhaustPressure = p
     this.exhaustTemperature = t
+    // A 150 ms probe integrates exhaust pulses before assessing heat exposure.
+    this.inletProbe += (t - this.inletProbe) * (dt / 0.15)
     this.tailpipeFlow = out
     const drag = BEARING_DRAG * this.shaftOmega
     this.shaftOmega = Math.max(
@@ -362,7 +366,7 @@ export class InductionSystem {
     )
     // Spring-and-diaphragm style: opens progressively above the target.
     const target = clamp(
-      (this.supply - pa - this.boostTarget) /
+      (this.supply - this.ambient - this.boostTarget) /
         Math.max(15000, 0.2 * this.boostTarget),
       0,
       1,
@@ -385,6 +389,8 @@ export class InductionSystem {
     this.engineFlow = previous.engineFlow
     this.exhaustPressure = previous.exhaustPressure
     this.exhaustTemperature = previous.exhaustTemperature
+    this.inletProbe = previous.inletProbe
+    this.catalystLoss = previous.catalystLoss
     this.crankTorque = previous.crankTorque
     this.tailpipeFlow = previous.tailpipeFlow
     this.shaftHz = previous.shaftHz

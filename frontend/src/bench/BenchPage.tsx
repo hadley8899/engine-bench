@@ -1,3 +1,4 @@
+import { buildLink, buildPrefix, buildRecipe, downloadJSON, readLink, recipeLimit } from './sharing'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
@@ -539,6 +540,17 @@ function describeChanges(a: Run | null, e: EngineDefinition, c: Conditions) {
     ...describeMaps(a.engine.management ?? null, e.management),
     ...describeTwoStroke(a.engine, e),
   )
+  const equipment = {
+    thermalModel: 'Piston cooling',
+    progressiveGasket: 'Progressive gasket damage',
+    intakeControl: 'Intake manifold',
+    splitInjection: 'Cold split injection',
+    twinCatalysts: 'Twin catalysts',
+    dualMass: 'Dual-mass flywheel',
+  }
+  for (const key of Object.keys(equipment) as (keyof typeof equipment)[])
+    if (a.engine[key] !== e[key])
+      changes.push(`${equipment[key]}: ${a.engine[key]} → ${e[key]}`)
   // Runs before 1.13.0 had fixed valve events.
   if (JSON.stringify(a.engine.cams ?? null) !== JSON.stringify(e.cams))
     changes.push(
@@ -718,6 +730,35 @@ export function BenchPage() {
     'Press Start engine above, or turn ignition on and hold the starter below. Then try the throttle.',
   )
   const [error, setError] = useState('')
+  const [sharedBuild, setSharedBuild] = useState<Awaited<ReturnType<typeof readLink>> | null>(null)
+  const [shareURL, setShareURL] = useState('')
+  useEffect(() => {
+    let generation = 0
+    const openLink = () => {
+      const request = ++generation
+      const hash = window.location.hash
+      setSharedBuild(null)
+      if (!hash.startsWith(buildPrefix)) return
+      void readLink(hash).then(
+        (value) => {
+          if (generation === request) setSharedBuild(value)
+        },
+        () => {
+          if (generation === request) setError('Invalid or oversized build link. Check the complete link with the sender.')
+        },
+      )
+    }
+    window.addEventListener('hashchange', openLink)
+    openLink()
+    return () => {
+      generation++
+      window.removeEventListener('hashchange', openLink)
+    }
+  }, [])
+  const dismissBuild = () => {
+    setSharedBuild(null)
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+  }
   const [history, setHistory] = useState<number[][]>([[], []])
   const [auditionRpm, setAuditionRpm] = useState(3000)
   const [challenge, setChallenge] = useState('Explore freely')
@@ -732,6 +773,9 @@ export function BenchPage() {
   const startupGeneration = useRef(0)
   const audio = useRef<BenchAudio | null>(null)
   const worker = useRef<Worker | null>(null)
+  const ensureWorker = useRef<() => Worker>(() => {
+    throw new Error('Quick tests are unavailable.')
+  })
   const modeRef = useRef(mode)
   const activeRef = useRef(false)
   const activeRunId = useRef<string | null>(null)
@@ -863,11 +907,8 @@ export function BenchPage() {
     engineAudio.listener = loadPreferences().listener
     engineAudio.indestructible = indestructibleRef.current
     audio.current = engineAudio
-    const engineWorker = new Worker(
-      new URL('../sim/engine.worker.ts', import.meta.url),
-      { type: 'module' },
-    )
-    worker.current = engineWorker
+    let latestRun: Run | null = null
+    let latestPush: PushResult | null = null
     const receive = (event: HostEvent) => {
       if (event.type === 'telemetry') {
         const now = performance.now()
@@ -895,6 +936,7 @@ export function BenchPage() {
       }
       if (event.type === 'run') {
         if (event.value.id !== activeRunId.current) return
+        latestRun = event.value
         setRun(event.value)
         if (event.value.status !== 'running') {
           const captured = activeRunSlot.current
@@ -927,6 +969,7 @@ export function BenchPage() {
       }
       if (event.type === 'push') {
         if (event.value.id !== pushId.current) return
+        latestPush = event.value
         setPush(event.value)
         if (event.value.status !== 'running') {
           pushId.current = null
@@ -944,12 +987,52 @@ export function BenchPage() {
       }
     }
     engineAudio.onEvent = receive
-    engineWorker.onmessage = (event: MessageEvent<HostEvent>) =>
-      receive(event.data)
-    engineWorker.onerror = () => {
-      setError('Quick-test worker stopped. Reload the bench to recover.')
-      calculatingRef.current = false
-      setCalculating(false)
+    const abortPublishedRun = (kind: 'quick' | 'live', reason: string) => {
+      if (activeRunKind.current === kind && latestRun?.status === 'running' &&
+          latestRun.id === activeRunId.current)
+        receive({ type: 'run', value: { ...latestRun, status: 'aborted', reason } })
+    }
+    engineAudio.onInterrupted = (reason) => {
+      startupGeneration.current++
+      activeRef.current = false
+      starterHeld.current = false
+      abortPublishedRun('live', reason)
+      setRunning(false)
+      setMode('manual')
+      setBusy(false)
+      setError(reason + ' Press Start engine to restart audio.')
+    }
+    // Recreate a failed worker on demand so a broken module cannot loop.
+    ensureWorker.current = () => {
+      if (worker.current) return worker.current
+      const instance = new Worker(
+        new URL('../sim/engine.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+      worker.current = instance
+      const failed = (reason: string) => {
+        if (worker.current !== instance) return
+        instance.terminate()
+        worker.current = null
+        abortPublishedRun('quick', reason)
+        if (latestPush?.status === 'running' && latestPush.id === pushId.current)
+          receive({ type: 'push', value: { ...latestPush, status: 'aborted', reason } })
+        pushId.current = null
+        calculatingRef.current = false
+        setCalculating(false)
+        setError(reason + ' Retry to start a fresh worker.')
+      }
+      instance.onmessage = (event: MessageEvent<HostEvent>) => {
+        if (worker.current !== instance) return
+        if (event.data.type === 'error') failed(event.data.message)
+        else receive(event.data)
+      }
+      instance.onerror = (event) => {
+        event.preventDefault()
+        failed('Quick-test worker stopped.')
+      }
+      instance.onmessageerror = () => failed('Quick-test worker sent an unreadable result.')
+      return instance
     }
     const visibility = () => {
       if (document.hidden) {
@@ -960,7 +1043,7 @@ export function BenchPage() {
           type: 'stop',
           reason: 'Tab hidden — test interrupted',
         })
-        engineWorker.postMessage({
+        worker.current?.postMessage({
           type: 'stop',
           reason: 'Tab hidden — test interrupted',
         })
@@ -975,11 +1058,13 @@ export function BenchPage() {
       }
     }
     document.addEventListener('visibilitychange', visibility)
+    const cancelStartup = () => { startupGeneration.current++ }
     return () => {
-      startupGeneration.current++
+      cancelStartup()
       starterHeld.current = false
       document.removeEventListener('visibilitychange', visibility)
-      engineWorker.terminate()
+      worker.current?.terminate()
+      worker.current = null
       void engineAudio.close()
     }
   }, [hostKey])
@@ -1208,7 +1293,7 @@ export function BenchPage() {
       } else {
         // The worker calculates silently; the live engine stays on the bench
         // and returns to idle until the result arrives.
-        worker.current!.postMessage({ type: 'stop', reason: 'New test started' })
+        ensureWorker.current().postMessage({ type: 'stop', reason: 'New test started' })
         setThrottle(0)
         setLoad(0)
         setHold(0)
@@ -1289,7 +1374,7 @@ export function BenchPage() {
   const importRecipe = async (file: File | undefined) => {
     if (!file) return
     try {
-      if (file.size > 50000) throw new Error('Recipe exceeds the 50 kB limit.')
+      if (file.size > recipeLimit) throw new Error('Recipe exceeds the 50 kB limit.')
       const recipe = recipeSchema.parse(JSON.parse(await file.text()))
       configure(recipe.engine, recipe.conditions)
     } catch (err) {
@@ -1297,27 +1382,14 @@ export function BenchPage() {
     }
     if (fileInput.current) fileInput.current.value = ''
   }
-  const download = () => {
-    const blob = new Blob(
-      [
-        JSON.stringify(
-          {
-            format: 'engine-bench/1',
-            engine: experiment.engine,
-            conditions: experiment.conditions,
-          },
-          null,
-          2,
-        ),
-      ],
-      { type: 'application/json' },
-    )
-    const url = URL.createObjectURL(blob),
-      anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = 'engine-bench-recipe.json'
-    anchor.click()
-    URL.revokeObjectURL(url)
+  const download = () =>
+    downloadJSON('engine-bench-recipe.json', buildRecipe(experiment.engine, experiment.conditions))
+  const share = async () => {
+    try {
+      setShareURL(await buildLink(experiment.engine, experiment.conditions))
+    } catch {
+      setError('Could not create a link. Download the recipe to share it as a file.')
+    }
   }
   const activeTest = (running && mode === 'live') || calculating
   // A preset keeps its name while edited, so changes are shown against it.
@@ -1347,13 +1419,21 @@ export function BenchPage() {
   if (!pushBlocked && running && mode !== 'manual')
     pushBlocked = 'Wait for the automatic test to finish.'
   const runPush = () => {
-    if (pushBlocked || !worker.current) return
+    if (pushBlocked) return
+    let instance: Worker
+    try {
+      instance = ensureWorker.current()
+    } catch (error) {
+      setError(String(error))
+      return
+    }
+    setError('')
     const id = crypto.randomUUID()
     pushId.current = id
     calculatingRef.current = true
     setCalculating(true)
     setPush(null)
-    worker.current.postMessage({
+    instance.postMessage({
       type: 'push',
       engine: experiment.engine,
       conditions: experiment.conditions,
@@ -1577,6 +1657,17 @@ export function BenchPage() {
         onClick: () => changeLayout({ view: 'bench', telemetry: 'cylinders' }),
       },
     })
+  const leaks = telemetry.stress.leakingCylinders
+  if (!failure && leaks.length)
+    messages.push({
+      key: 'gasket',
+      severity: 'warning',
+      text: `Head gasket leaking on cylinder${leaks.length > 1 ? 's' : ''} ${leaks.join(', ')}. Reduce load and rebuild to restore compression.`,
+      action: {
+        label: 'Open parts',
+        onClick: () => changeLayout({ view: 'workshop', section: 'parts' }),
+      },
+    })
   if (telemetry.starterStalled)
     messages.push({
       key: 'starter',
@@ -1773,7 +1864,7 @@ export function BenchPage() {
             />
             <Button
               variant={dirty ? 'contained' : 'outlined'}
-              disabled={(!dirty && !liveUpdates) || invalid || activeTest}
+              disabled={(!dirty && !liveUpdates && !leaks.length) || invalid || activeTest}
               onClick={apply}
             >
               Stop & rebuild engine
@@ -1907,6 +1998,13 @@ export function BenchPage() {
                       </strong>
                     </div>
                   </div>
+                  {telemetry.catalyst && (viewEngine.splitInjection || viewEngine.twinCatalysts) && (
+                    <p className="helper-text">
+                      Catalyst estimate {Math.round(telemetry.catalyst.temperature - 273.15)} °C
+                      {telemetry.catalyst.heating && ' · Split injection heating'}
+                      {viewEngine.twinCatalysts && ` · Twin catalyst loss ${(telemetry.catalyst.loss / 1000).toFixed(1)} kPa`}
+                    </p>
+                  )}
                   {layout.view === 'bench' && (
                     <Tabs
                       className="telemetry-tabs"
@@ -2454,10 +2552,10 @@ export function BenchPage() {
                       twoStroke={draft.cycle === 'two-stroke'}
                       disabled={activeTest}
                       onChange={(update) =>
-                        setDraft((d) => ({
-                          ...d,
-                          fuelSystem: update(d.fuelSystem),
-                        }))
+                        setDraft((d) => {
+                          const fuelSystem = update(d.fuelSystem)
+                          return { ...d, fuelSystem, splitInjection: d.splitInjection && fuelSystem.kind === 'direct' }
+                        })
                       }
                     />
                     <FuelSupplyEditor
@@ -2511,7 +2609,14 @@ export function BenchPage() {
                       twoStroke={draft.cycle === 'two-stroke'}
                       disabled={activeTest}
                       onChange={(update) =>
-                        setDraft((d) => ({ ...d, exhaust: update(d.exhaust) }))
+                        setDraft((d) => {
+                          const exhaust = update(d.exhaust)
+                          return {
+                            ...d, exhaust,
+                            twinCatalysts: d.twinCatalysts && exhaust.catalyst,
+                            splitInjection: d.splitInjection && exhaust.catalyst,
+                          }
+                        })
                       }
                     />
                     <TextField
@@ -2888,6 +2993,9 @@ export function BenchPage() {
                     <div className="eyebrow">KEEP YOUR EXPERIMENT</div>
                     <h3>A build worth coming back to</h3>
                     <Stack spacing={1}>
+                      <Button variant="outlined" onClick={() => void share()}>
+                        Share applied build
+                      </Button>
                       <Button variant="outlined" onClick={download}>
                         Download build recipe
                       </Button>
@@ -3175,6 +3283,49 @@ export function BenchPage() {
           open={showShortcuts}
           onClose={() => setShowShortcuts(false)}
         />
+        <Dialog open={!!sharedBuild} onClose={dismissBuild} aria-labelledby="shared-title">
+          <DialogTitle id="shared-title">Load shared build?</DialogTitle>
+          <DialogContent>
+            <strong>{sharedBuild?.engine.name}</strong>
+            <p>This replaces the engine, conditions and pending edits. Your comparison runs stay in place.</p>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={dismissBuild}>Keep my build</Button>
+            <Button
+              disabled={activeTest || busy || mode === 'audition'}
+              onClick={() => {
+                if (!sharedBuild) return
+                configure(sharedBuild.engine, sharedBuild.conditions)
+                dismissBuild()
+              }}
+            >
+              Load shared build
+            </Button>
+          </DialogActions>
+        </Dialog>
+        <Dialog open={!!shareURL} onClose={() => setShareURL('')} aria-labelledby="share-title" fullWidth>
+          <DialogTitle id="share-title">Share applied build</DialogTitle>
+          <DialogContent>
+            <p>Anyone with this link can see the applied engine and test conditions.</p>
+            <TextField
+              fullWidth label="Build link" value={shareURL}
+              slotProps={{ input: { readOnly: true } }}
+              onFocus={(event) => event.target.select()}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setShareURL('')}>Close</Button>
+            <Button onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(shareURL)
+                setNotice('Build link copied.')
+                setShareURL('')
+              } catch {
+                setError('Select the build link and copy it manually.')
+              }
+            }}>Copy link</Button>
+          </DialogActions>
+        </Dialog>
         <Dialog
           open={confirmReset}
           onClose={() => setConfirmReset(false)}

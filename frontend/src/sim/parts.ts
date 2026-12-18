@@ -4,8 +4,8 @@
  * pressures and temperatures, not a specification for a real part; see
  * docs/SIMULATION.md ("Parts, stress and failures").
  */
-import type { EngineDefinition, Parts } from './schema'
-import { rpmToOmega } from './physics'
+import type { EngineDefinition, Parts, Pascals } from './schema'
+import { massFlow, rpmToOmega } from './physics'
 import { floatFactor } from './cams'
 
 /** Piston assembly (piston, pin, rings) mass per bore³, kg/m³: 0.47 kg at 86 mm. */
@@ -16,8 +16,10 @@ const ROD_DENSITY = 567
 const STOCK_TENSION_MARGIN = 1.25
 /** Knock pressure oscillation: effective peak pressure × (1 + this × intensity). */
 const KNOCK_SPIKE = 1.5
-/** Turbine inlet temperature limit, K (1,100 °C). */
-const TURBINE_LIMIT = 1373
+export function crownLimit(engine: EngineDefinition, piston: Parts['pistons']) {
+  if (engine.thermalModel === 'legacy') return PISTONS[piston].crown
+  return { cast: 633.15, hypereutectic: 648.15, forged: 673.15 }[piston]
+}
 /** Compressor wheels burst at this multiple of their rated shaft speed. */
 const BURST_MARGIN = 1.12
 /**
@@ -195,6 +197,7 @@ export type Failure = {
   time: number
 }
 export type StressTelemetry = {
+  leakingCylinders: number[]
   limits: StressLimit[]
   failure: Failure | null
   indestructible: boolean
@@ -277,6 +280,8 @@ export class Stress {
   private value = new Map<LimitKey, Float64Array>()
   private exposure = new Map<LimitKey, Float64Array>()
   failure: Failure | null = null
+  /** One bit per cylinder. Only a rebuild can restore a damaged seal. */
+  leakingMask = 0
   private parts: Parts
   private engine: EngineDefinition
 
@@ -307,7 +312,7 @@ export class Stress {
     this.limit = {
       rodCompression: RODS[parts.rods].compression * area,
       rodTension: stockTension * RODS[parts.rods].tension,
-      crown: PISTONS[parts.pistons].crown,
+      crown: crownLimit(e, parts.pistons),
       knock: PISTONS[parts.pistons].knock,
       headGasket:
         HEAD_GASKETS[parts.headGasket].clamp *
@@ -322,7 +327,7 @@ export class Stress {
         induction.kind === 'turbo' || induction.kind === 'centrifugal'
           ? induction.maxShaftRpm * BURST_MARGIN
           : 0,
-      turbineTemperature: TURBINE_LIMIT,
+      turbineTemperature: e.thermalModel === 'legacy' ? 1373 : 1323.15,
     }
     this.keys = (Object.keys(LABELS) as LimitKey[]).filter(
       (k) =>
@@ -408,6 +413,8 @@ export class Stress {
           ratio > 1
             ? exposure[i] + ((ratio - 1) / OVERLOAD) * (dt / HOLD[k])
             : Math.max(0, exposure[i] - dt / RECOVERY)
+        if (k === 'headGasket' && this.engine.progressiveGasket && !indestructible && exposure[i] >= 0.5)
+          this.leakingMask |= 1 << i
         if (exposure[i] >= 1) {
           exposure[i] = 1
           if (!indestructible && !this.failure)
@@ -426,6 +433,8 @@ export class Stress {
   }
   telemetry(indestructible: boolean): StressTelemetry {
     return {
+      leakingCylinders: Array.from({ length: this.engine.cylinders }, (_, i) => i + 1)
+        .filter((n) => this.leakingMask & (1 << (n - 1))),
       limits: this.keys.map((key) => {
         const ratios = this.ratio.get(key)!
         let worst = 0
@@ -446,6 +455,7 @@ export class Stress {
     }
   }
   adopt(previous: Stress) {
+    this.leakingMask = previous.leakingMask
     this.failure = previous.failure
     this.peak.set(previous.peak)
     this.compression.set(previous.compression)
@@ -536,6 +546,7 @@ export class Stress {
         add(p.pistons !== 'forged', 'fit forged pistons, which tolerate more knock')
         break
       case 'crown':
+        add(e.cycle === 'four-stroke' && e.thermalModel !== 'oilJets', 'fit oil jets under Parts and limits')
         hints.push('run richer (a lower λ) to cool the charge', 'reduce ignition advance')
         add(boosted, 'lower the boost or fit a bigger intercooler')
         add(p.pistons !== 'forged', 'fit forged pistons')
@@ -573,4 +584,51 @@ export class Stress {
     const text = hints.join('; ')
     return text.charAt(0).toUpperCase() + text.slice(1) + '.'
   }
+}
+
+/** A damaged fire ring vents a homogeneous share of the trapped charge
+ * to ambient during compression and expansion. Area is 0.1% of the bore
+ * area. Advect sensible and stored chemical energy with the leaking gas. */
+export function leakGasket(
+  cylinder: {
+    mass: number
+    energy: number
+    fresh: number
+    fuel: number
+    held: number
+    burned: number
+    burnedHeat: number
+    heat: number
+    burnFresh: number
+    unburned: number
+    spareAir: number
+  },
+  pressure: number,
+  ambient: number,
+  effectiveTemperature: number,
+  enthalpy: number,
+  pistonArea: number,
+  dt: number,
+) {
+  if (pressure <= ambient) return
+  const flow = massFlow(
+    pressure as Pascals,
+    ambient as Pascals,
+    effectiveTemperature,
+    pistonArea * 0.001,
+  )
+  const escaped = Math.min(cylinder.mass * 0.02, flow * dt)
+  const fraction = escaped / cylinder.mass
+  const kept = 1 - fraction
+  cylinder.energy -= escaped * enthalpy + fraction * cylinder.held
+  cylinder.mass -= escaped
+  cylinder.held *= kept
+  cylinder.fresh *= kept
+  cylinder.fuel *= kept
+  cylinder.burned *= kept
+  cylinder.burnedHeat *= kept
+  cylinder.heat *= kept
+  cylinder.burnFresh *= kept
+  cylinder.unburned *= kept
+  cylinder.spareAir *= kept
 }

@@ -71,8 +71,9 @@ import { z } from 'zod'
  * 1.22.0: revised rich-combustion calibration moves best power into the
  * λ 0.86–0.90 range and reduces the enrichment EGT drop. Engine schema 10
  * preserves the preceding frozen-product calibration for older builds.
+ * 1.23.0: oil jets, thermal limits, inlet probe and progressive gasket leaks.
  */
-export const MODEL_VERSION = 'eb-0d-1.22.0'
+export const MODEL_VERSION = 'eb-0d-1.23.0'
 /** Runs recorded by earlier model versions remain readable as history. */
 export const MODEL_VERSIONS = [
   'eb-0d-1.0.0',
@@ -98,6 +99,7 @@ export const MODEL_VERSIONS = [
   'eb-0d-1.19.0',
   'eb-0d-1.20.0',
   'eb-0d-1.21.0',
+  'eb-0d-1.22.0',
   MODEL_VERSION,
 ] as const
 const intercoolerSchema = z.strictObject({
@@ -232,6 +234,8 @@ export const exhaustSchema = z.strictObject({
   /** 4-2-1 pairs the primaries into two secondaries before the collector. */
   collector: z.enum(['4-1', '4-2-1']),
   catalyst: z.boolean(),
+  tailpipeAir: z.boolean().default(false),
+  secondaryAir: z.boolean().default(false),
   /** Straight-through, absorptive (packed) or chambered (reactive) silencer. */
   silencer: z.enum(['straight', 'absorptive', 'chambered']),
   /** Pipe from the collector to the outlet, including the silencer. */
@@ -247,11 +251,14 @@ export const exhaustDefaults: Exhaust = {
   silencer: 'chambered',
   tailpipeLength: 2.5,
   pressureWaves: false,
+  tailpipeAir: false,
+  secondaryAir: false,
 }
 /** New workshop builds opt in; `exhaustDefaults` remains the legacy migration. */
 export const tunedExhaustDefaults: Exhaust = {
   ...exhaustDefaults,
   pressureWaves: true,
+  tailpipeAir: true,
 }
 
 /**
@@ -568,8 +575,8 @@ export const twoStrokeSchema = z.strictObject({
 })
 export type TwoStroke = z.infer<typeof twoStrokeSchema>
 
-/** Schema 2 adds cycles, 3 layouts, 4 exhaust waves, 5 port heat, 6 cam motion, 7 two-stroke charging, 8 torque requests, 9 turbo maps, 10 combustion calibration. */
-export const ENGINE_SCHEMA_VERSION = 10
+/** Schema 2 adds cycles, 3 layouts, 4 exhaust waves, 5 port heat, 6 cam motion, 7 two-stroke charging, 8 torque requests, 9 turbo maps, 10 combustion calibration, 11 thermal limits and oil jets. */
+export const ENGINE_SCHEMA_VERSION = 11
 
 // Ranges are the envelope the model has been stress-tested across
 // (core.test.ts), not claims about buildable engines.
@@ -585,6 +592,7 @@ export const engineSchema = z.strictObject({
     z.literal(8),
     z.literal(9),
     z.literal(10),
+    z.literal(11),
   ]),
   name: z.string().trim().min(1).max(80),
   cycle: z.enum(['four-stroke', 'two-stroke']).default('four-stroke'),
@@ -648,6 +656,12 @@ export const engineSchema = z.strictObject({
   fuelSupply: fuelSupplySchema.nullable().default(null),
   // Builds saved before 1.11.0 have stock parts.
   parts: partsSchema.default(stockParts),
+  thermalModel: z.enum(['legacy', 'splash', 'oilJets']).default('legacy'),
+  progressiveGasket: z.boolean().default(false),
+  intakeControl: z.enum(['fixed', 'tumble', 'tvis']).default('fixed'),
+  splitInjection: z.boolean().default(false),
+  twinCatalysts: z.boolean().default(false),
+  dualMass: z.boolean().default(false),
   // Builds saved before 1.12.0 have a single cam profile.
   camSwitch: camSwitchSchema.nullable().default(null),
   // Builds saved before 1.13.0 have fixed valve events.
@@ -726,6 +740,13 @@ export function validateEngine(value: unknown): EngineDefinition {
     order.some((n, i) => n !== i + 1)
   )
     throw new Error('The firing order must name each cylinder once.')
+  if (e.splitInjection && (e.fuelSystem.kind !== 'direct' || !e.exhaust.catalyst))
+    throw new Error('Split catalyst heating requires direct injection and a catalyst.')
+  if (e.twinCatalysts && !e.exhaust.catalyst)
+    throw new Error('Twin catalysts require a catalytic exhaust.')
+  if (e.cycle === 'two-stroke' &&
+      (e.intakeControl !== 'fixed' || e.dualMass || e.splitInjection || e.twinCatalysts))
+    throw new Error('Variable runners, split heating, twin catalysts and dual-mass drive require a four-stroke.')
   if (e.cycle === 'four-stroke') {
     const layouts = {
       'inline-4': { cylinders: 4, order: '1,3,4,2' },
@@ -741,8 +762,12 @@ export function validateEngine(value: unknown): EngineDefinition {
       throw new Error(`The ${e.layout} firing order is ${spec.order.replaceAll(',', '–')}.`)
     if (e.twoStroke)
       throw new Error('A four-stroke has valves, not two-stroke ports.')
-  } else twoStrokeProblems(e)
-  // Older builds read as schema 10; compatibility fields retain their model.
+  } else {
+    if (e.thermalModel === 'oilJets')
+      throw new Error('Under-crown oil jets require a four-stroke lubrication system.')
+    twoStrokeProblems(e)
+  }
+  // Older builds read as the current schema; compatibility fields retain their model.
   return { ...e, schemaVersion: ENGINE_SCHEMA_VERSION }
 }
 /**
@@ -882,6 +907,12 @@ export const roadEngine: EngineDefinition = {
   intakeClose: 590,
   intakeRunnerLength: 0.3,
   intakePortModel: 'heated',
+  progressiveGasket: true,
+  intakeControl: 'fixed',
+  splitInjection: false,
+  twinCatalysts: false,
+  dualMass: false,
+  thermalModel: 'splash',
   camMotion: 'performance',
   valveRelief: 0.0048,
   // Performance valve motion fills more strongly while lugging than the
@@ -948,7 +979,7 @@ export const raceTwoStroke: EngineDefinition = {
   mechanicalLimit: 13500,
   starterTorque: 30,
   fuelSystem: { kind: 'carburettor', chokeDiameter: 0.036, chokes: 1, acceleratorPump: false },
-  exhaust: { ...exhaustDefaults, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
+  exhaust: { ...exhaustDefaults, tailpipeAir: true, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
   combustion: {
     burnRate: 'predictive',
     fuel: 'ron98',
@@ -1001,7 +1032,7 @@ export const mopedTwoStroke: EngineDefinition = {
     knockControl: false,
     calibration: 'current',
   },
-  exhaust: { ...exhaustDefaults, catalyst: false, silencer: 'chambered', tailpipeLength: 0.3 },
+  exhaust: { ...exhaustDefaults, tailpipeAir: true, catalyst: false, silencer: 'chambered', tailpipeLength: 0.3 },
   twoStroke: {
     exhaustPort: { height: 0.0215, width: 0.026, bridge: false, auxiliaryWidth: 0 },
     transfers: { count: 2, height: 0.0275, width: 0.04 },

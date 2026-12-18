@@ -21,7 +21,7 @@ import { CylinderThermal } from './thermal'
 import { validateRoad, Vehicle } from './road'
 import { FUELS, FuelDelivery, LEAN_MISFIRE, RICH_MISFIRE } from './fuel'
 import { BurnedGas, FREEZE } from './chemistry'
-import { partsInertia, Stress } from './parts'
+import { leakGasket, partsInertia, Stress } from './parts'
 import { Pipe } from './pipe'
 import {
   END_GAS_EXPONENT,
@@ -828,6 +828,8 @@ export class TwoStrokeCore {
         const ccEnthalpy = enthalpy(ccTemperature)
         const exhaustOpen = x > exhaustEdge
         const transferOpen = x > t.transfers.height
+        if ((this.stress.leakingMask & (1 << i)) && !transferOpen && !exhaustOpen)
+          leakGasket(cyl, pressure, c.pressure, temperature * moles, outflowEnthalpy, this.pistonArea, dt)
         // Transfers opening: the gas to be scavenged sets the displacement phase.
         if (transferOpen && !cyl.transferOpen) {
           cyl.reference = cyl.mass

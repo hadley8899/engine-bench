@@ -40,7 +40,7 @@ describe('heated intake-port gas exchange', () => {
     const old: Record<string, unknown> = { ...roadEngine, schemaVersion: 4 }
     delete old.intakePortModel
     const migrated = validateEngine(old)
-    expect(migrated.schemaVersion).toBe(10)
+    expect(migrated.schemaVersion).toBe(11)
     expect(migrated.intakePortModel).toBe('legacy')
   })
 

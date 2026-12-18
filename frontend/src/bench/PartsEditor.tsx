@@ -1,6 +1,7 @@
-import { MenuItem, TextField } from '@mui/material'
+import { FormControlLabel, MenuItem, Switch, TextField } from '@mui/material'
 import type { EngineDefinition, Parts } from '../sim/schema'
 import {
+  crownLimit,
   formatLimit,
   HEAD_FASTENERS,
   HEAD_GASKETS,
@@ -30,9 +31,9 @@ const internals: {
     key: 'pistons',
     label: 'Pistons',
     options: PISTONS,
-    limit: (_, k) => {
+    limit: (engine, k) => {
       const p = PISTONS[k as Parts['pistons']]
-      return `Crown limit ${formatLimit('crown', p.crown)}; knock tolerance ${formatLimit('knock', p.knock)}.`
+      return `Crown limit ${formatLimit('crown', crownLimit(engine, k as Parts['pistons']))}; knock tolerance ${formatLimit('knock', p.knock)}.`
     },
   },
   {
@@ -102,6 +103,72 @@ export function PartsEditor({
   return (
     <div className="induction-editor" data-testid="parts-editor">
       <div className="field-grid">
+        <TextField
+          select
+          size="small"
+          label="Piston cooling"
+          disabled={disabled}
+          value={engine.thermalModel}
+          helperText="Legacy keeps the previous crown and turbine limits. Oil jets cool the piston underside as RPM rises."
+          onChange={(event) => {
+            const thermalModel = event.target.value as EngineDefinition['thermalModel']
+            onChange((current) => ({ ...current, thermalModel }))
+          }}
+        >
+          <MenuItem value="legacy">Legacy</MenuItem>
+          <MenuItem value="splash">Standard cooling</MenuItem>
+          {engine.cycle === 'four-stroke' && <MenuItem value="oilJets">Oil jets</MenuItem>}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          label="Gasket damage"
+          disabled={disabled}
+          value={engine.progressiveGasket ? 'progressive' : 'sudden'}
+          helperText="A leaking gasket loses compression until you rebuild. Continued overload can stop the engine."
+          onChange={(event) => {
+            const progressiveGasket = event.target.value === 'progressive'
+            onChange((current) => ({ ...current, progressiveGasket }))
+          }}
+        >
+          <MenuItem value="progressive">Leak before failure</MenuItem>
+          <MenuItem value="sudden">Sudden failure</MenuItem>
+        </TextField>
+        {engine.cycle === 'four-stroke' && (
+          <>
+            <TextField
+              select
+              size="small"
+              label="Intake manifold"
+              disabled={disabled}
+              value={engine.intakeControl}
+              onChange={(event) => {
+                const intakeControl = event.target.value as EngineDefinition['intakeControl']
+                onChange((current) => ({ ...current, intakeControl }))
+              }}
+            >
+              <MenuItem value="fixed">Fixed runners</MenuItem>
+              <MenuItem value="tumble">Low-load tumble flaps</MenuItem>
+              <MenuItem value="tvis">T-VIS paired runners</MenuItem>
+            </TextField>
+            <FormControlLabel
+              label="Dual-mass flywheel"
+              control={<Switch checked={engine.dualMass} disabled={disabled}
+                onChange={(_, dualMass) => onChange((current) => ({ ...current, dualMass }))} />}
+            />
+            <FormControlLabel
+              label="Twin catalysts (requires catalyst)"
+              control={<Switch checked={engine.twinCatalysts} disabled={disabled || !engine.exhaust.catalyst}
+                onChange={(_, twinCatalysts) => onChange((current) => ({ ...current, twinCatalysts }))} />}
+            />
+            <FormControlLabel
+              label="Cold split injection (requires direct injection and catalyst)"
+              control={<Switch checked={engine.splitInjection}
+                disabled={disabled || !engine.exhaust.catalyst || engine.fuelSystem.kind !== 'direct'}
+                onChange={(_, splitInjection) => onChange((current) => ({ ...current, splitInjection }))} />}
+            />
+          </>
+        )}
         {internals
           // A two-stroke's ports have no valves or springs.
           .filter((f) => f.key !== 'valveSprings' || engine.cycle !== 'two-stroke')

@@ -54,7 +54,34 @@ describe('four-stroke results', () => {
             )
         return points[points.length - 1][1]
       })
-    const legacy = builds.map((engine) => {
+    // Restore the pre-brochure ECU tables for the two recalibrated presets.
+    const preceding = builds.map((build): EngineDefinition => {
+      const engine = structuredClone(build)
+      const maps = engine.management
+      const evo = engine.name.includes('4G63T')
+      if (maps && (evo || engine.name.includes('SR20DET'))) {
+        const boost = evo
+          ? [125000, 125000, 125000, 125000, 125000, 125000, 113000, 122000,
+             118600, 115200, 111800, 108400, 105000, 105000, 105000, 105000]
+          : [45000, 45000, 45000, 45000, 45000, 45000, 46944, 48889,
+             50833, 55500, 64250, 73000, 80000, 80000, 80000, 80000]
+        maps.boost = maps.throttle.map((pedal) =>
+          boost.map((v) => Math.round(v * Math.min(1, 2 * pedal))))
+        if (!evo) maps.intakeCam = maps.load.map(() =>
+          maps.rpm.map((rpm) => rpm >= 1500 && rpm <= 5000 ? 20 : 0))
+      }
+      return {
+        ...engine,
+        progressiveGasket: false,
+        thermalModel: 'legacy',
+        intakeControl: 'fixed',
+        twinCatalysts: false,
+        splitInjection: false,
+        dualMass: false,
+        exhaust: { ...engine.exhaust, tailpipeAir: false },
+      }
+    })
+    const legacy = preceding.map((engine) => {
       let intake: [number, number][] | null = null
       if (engine.name.includes('AXX'))
         intake = [
@@ -120,7 +147,7 @@ describe('four-stroke results', () => {
         valveRelief: null,
         combustion: { ...engine.combustion, calibration: 'legacy' as const },
         management,
-        exhaust: { ...engine.exhaust, pressureWaves: false },
+        exhaust: { ...engine.exhaust, tailpipeAir: false, pressureWaves: false },
       }
     })
     expect(legacy.map(fingerprint)).toEqual([
@@ -136,7 +163,8 @@ describe('four-stroke results', () => {
       '5f529de88bdf1b04',
       'f53479f9d23ec6bf',
     ])
-    expect(builds.map(fingerprint)).toEqual([
+    // Preserve the full 1.22.0 fingerprint including temperature stress.
+    expect(preceding.map(fingerprint)).toEqual([
       'ce063ca483fd9c24',
       '925e5314a818d04a',
       'e6271eb9aa12f839',

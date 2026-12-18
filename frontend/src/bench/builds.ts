@@ -50,6 +50,7 @@ export const starterBuilds: StarterBuild[] = [
       ignitionAdvance: 14,
       revLimit: 6500,
       mechanicalLimit: 7000,
+      thermalModel: 'oilJets',
       induction: { ...inductionDefaults.turbo, boostTarget: 90000 },
       fuelSystem: fuelSystemDefaults.direct,
       combustion: { ...combustionDefaults, fuel: 'ron98' },
@@ -112,6 +113,7 @@ export const starterBuilds: StarterBuild[] = [
       limiterCut: 'spark',
       fuelSupply: { injectorFlow: 320, maxDuty: 0.85, pumpFlow: 130 },
       exhaust: {
+        ...roadEngine.exhaust,
         headerLength: 0.32,
         collector: '4-2-1',
         catalyst: false,

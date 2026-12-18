@@ -276,6 +276,8 @@ export class Acoustics {
   private unburned = 0
   private air = 0
   private pop = 0
+  private outletFuel = 0
+  private outletPop = 0
   private popAge = 1
   private whinePhase = 0
   private flutterPhase = 0
@@ -373,6 +375,10 @@ export class Acoustics {
     this.air = previous.air
     this.pop = previous.pop
     this.popAge = previous.popAge
+    if (this.exhaust.tailpipeAir && previous.exhaust.tailpipeAir) {
+      this.outletFuel = previous.outletFuel
+      this.outletPop = previous.outletPop
+    }
     this.whinePhase = previous.whinePhase
     this.flutterPhase = previous.flutterPhase
     this.surgeLevel = previous.surgeLevel
@@ -426,10 +432,12 @@ export class Acoustics {
     let source = input.exhaust
     // Unburned fuel and spare oxygen collect in the exhaust and leave with
     // the flow (about 0.1 s). A hot wall or the next firing's flame can
-    // light the fuel that has oxygen to burn with: fuel from rich running
-    // meets oxygen-free exhaust and stays quiet.
+    // light the fuel that has oxygen to burn with. A secondary-air pump
+    // supplies oxygen upstream with capacity for one charge per second.
+    const leaving = this.unburned * (DT / 0.1)
     this.unburned = this.unburned * (1 - DT / 0.1) + input.unburned
     this.air = this.air * (1 - DT / 0.1) + input.air
+    if (this.exhaust.secondaryAir && input.rpm > 0) this.air += DT
     const burnable = Math.min(this.unburned, this.air)
     if (burnable > 0.02 && this.wallTemperature > AFTERFIRE_TEMPERATURE) {
       const heat = Math.min(1, (this.wallTemperature - AFTERFIRE_TEMPERATURE) / 300)
@@ -468,6 +476,28 @@ export class Acoustics {
     }
     wave = this.silencer.process(wave)
     wave = this.tailpipe.process(wave)
+    if (this.exhaust.tailpipeAir) {
+      // Fuel swept out of the header reaches a short mixing zone at the
+      // open end. A hot catalyst oxidises much of it before it gets there.
+      const converted = this.exhaust.catalyst && this.wallTemperature > 600
+      this.outletFuel = this.outletFuel * (1 - DT / 0.04) + leaving * (converted ? 0.15 : 1)
+      const outletTemperature = this.pipeTemperature * Math.exp(-0.12 * this.exhaust.tailpipeLength)
+      if (this.outletFuel > 0.02 && this.wallTemperature > AFTERFIRE_TEMPERATURE &&
+          outletTemperature > AFTERFIRE_TEMPERATURE) {
+        const rate = Math.min(12, (outletTemperature - AFTERFIRE_TEMPERATURE) / 40)
+        if (this.white() + 0.5 < rate * DT) {
+          this.outletPop = Math.min(0.45, 0.45 * Math.sqrt(this.outletFuel))
+          this.outletFuel = 0
+          this.popAge = 0
+          this.afterfire = true
+          this.afterfires++
+        }
+      }
+      if (this.outletPop > 1e-4) {
+        wave += this.outletPop * (0.55 + this.white())
+        this.outletPop *= 1 - DT / 0.003
+      }
+    }
     // The open end radiates the rate of change of flow.
     return this.radiation.process(wave) * this.gain * 4
   }

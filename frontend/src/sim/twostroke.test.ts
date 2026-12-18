@@ -113,7 +113,7 @@ describe('two-stroke geometry', () => {
     void cycle
     void twoStroke
     const e = validateEngine({ ...old, schemaVersion: 1 })
-    expect(e.schemaVersion).toBe(10)
+    expect(e.schemaVersion).toBe(11)
     expect(e.cycle).toBe('four-stroke')
     expect(e.twoStroke).toBeNull()
   })
@@ -127,7 +127,7 @@ describe('two-stroke geometry', () => {
     }
     delete twoStroke.chargingModel
     const migrated = validateEngine({ ...race, schemaVersion: 6, twoStroke })
-    expect(migrated.schemaVersion).toBe(10)
+    expect(migrated.schemaVersion).toBe(11)
     expect(migrated.twoStroke!.chargingModel).toBe('legacy')
     expect(migrated.twoStroke!.exhaustPort.auxiliaryWidth).toBe(0)
     expect(race.twoStroke!.chargingModel).toBe('tuned')

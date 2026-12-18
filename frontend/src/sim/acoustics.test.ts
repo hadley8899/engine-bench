@@ -166,11 +166,18 @@ describe('engine sound', () => {
     // Cutting fuel leaves only the intake film to escape unburned.
     expect(fuel.count).toBeLessThan(spark.count / 2)
     expect(pops(roadEngine, { throttle: 0.3, holdRpm: 3000 }).count).toBe(0)
-    // Rich running leaves fuel but no oxygen in the exhaust: no afterfire,
-    // however hot the pipe.
-    const rich = pops({ ...roadEngine, lambda: 0.85 }, { throttle: 1, holdRpm: 4000 })
+    // Isolate the two oxygen sources using the same rich charge.
+    const richPops = (tailpipeAir: boolean, secondaryAir: boolean) =>
+      pops({
+        ...roadEngine,
+        lambda: 0.85,
+        exhaust: { ...roadEngine.exhaust, tailpipeAir, secondaryAir },
+      }, { throttle: 1, holdRpm: 4000 })
+    const rich = richPops(false, false)
     expect(rich.wall).toBeGreaterThan(600)
     expect(rich.count).toBe(0)
+    expect(richPops(true, false).count).toBeGreaterThan(0)
+    expect(richPops(false, true).count).toBeGreaterThan(0)
   })
   it('a blow-off valve vents for tenths of a second and falls in pitch', () => {
     const turbo = {

@@ -8,6 +8,8 @@ export class BenchAudio {
   private gain: GainNode | null = null
   private init: Promise<void> | null = null
   onEvent: (event: HostEvent) => void = () => {}
+  onInterrupted: (reason: string) => void = () => {}
+  private suspending = false
   volume = 0.25
   listener: Listener = 'tailpipe'
   /** Bench setting the worklet keeps across the cores it replaces. */
@@ -18,8 +20,9 @@ export class BenchAudio {
         sampleRate: 48000,
         latencyHint: 'interactive',
       })
-      this.init = this.context.audioWorklet.addModule(workletUrl).then(() => {
-        const context = this.context!
+      const context = this.context
+      this.init = context.audioWorklet.addModule(workletUrl).then(() => {
+        if (context !== this.context) return
         this.node = new AudioWorkletNode(context, 'engine-bench', {
           numberOfInputs: 0,
           numberOfOutputs: 1,
@@ -47,16 +50,27 @@ export class BenchAudio {
         } satisfies HostMessage)
         this.node.port.onmessage = (e: MessageEvent<HostEvent>) =>
           this.onEvent(e.data)
-        this.node.onprocessorerror = () =>
-          this.onEvent({
-            type: 'error',
-            message:
-              'Audio processor stopped. Reload the bench to restart audio.',
-          })
+        this.node.onprocessorerror = () => this.interrupt(context, 'Audio processor stopped.')
+        context.onstatechange = () => {
+          if (context.state !== 'running' && !this.suspending && !document.hidden)
+            this.interrupt(context, 'Audio was interrupted.')
+        }
       })
     }
-    await this.init
-    await this.context.resume()
+    const context = this.context
+    this.suspending = false
+    try {
+      await Promise.all([this.init, context.resume()])
+      if (context !== this.context) throw new Error('Audio startup was cancelled.')
+    } catch (error) {
+      if (context === this.context) await this.close()
+      throw error
+    }
+  }
+  private interrupt(context: AudioContext, reason: string) {
+    if (context !== this.context) return
+    void this.close()
+    this.onInterrupted(reason)
   }
   send(message: HostMessage) {
     this.node?.port.postMessage(message)
@@ -75,10 +89,21 @@ export class BenchAudio {
       this.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.02)
   }
   async suspend() {
+    this.suspending = true
     if (this.context?.state === 'running') await this.context.suspend()
   }
   async close() {
-    this.node?.disconnect()
-    await this.context?.close()
+    const context = this.context
+    if (!context) return
+    context.onstatechange = null
+    if (this.node) {
+      this.node.port.close()
+      this.node.disconnect()
+    }
+    this.context = null
+    this.node = null
+    this.init = null
+    this.gain = null
+    if (context.state !== 'closed') await context.close()
   }
 }

@@ -124,6 +124,11 @@ export function withCycleLayout(e: EngineDefinition, layout: CycleLayout): Engin
   return {
     ...e,
     cycle: 'two-stroke',
+    intakeControl: 'fixed',
+    dualMass: false,
+    splitInjection: false,
+    twinCatalysts: false,
+    thermalModel: e.thermalModel === 'oilJets' ? 'splash' : e.thermalModel,
     layout: cylinders === 1 ? 'single' : layout === 'vtwin90' ? 'v-2' : 'inline-2',
     cylinders,
     firingOrder: cylinders === 1 ? [1] : [1, 2],

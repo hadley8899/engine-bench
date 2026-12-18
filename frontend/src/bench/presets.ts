@@ -28,6 +28,10 @@ export type RealEngine = {
 
 const axx: EngineDefinition = {
   ...roadEngine,
+  intakeControl: 'tumble',
+  dualMass: true,
+  splitInjection: true,
+  twinCatalysts: true,
   name: 'VW 2.0 TFSI (AXX) • Golf GTI Mk5',
   // Sourced (VW SSP 337): 1,984 cc, 82.5 × 92.8 mm, 10.5:1, direct
   // injection, RON 98. Rod length from replacement-part listings.
@@ -51,6 +55,7 @@ const axx: EngineDefinition = {
   mechanicalLimit: 7200,
   // K03-sized turbo; 0.9 bar is the documented peak boost. MED 9.1's
   // torque-based electronic throttle meters charge to the published curve.
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -242,6 +247,7 @@ const evo: EngineDefinition = {
   limiterCut: 'fuel',
   mechanicalLimit: 7600,
   // TD05HR-sized turbo; boost tapers with RPM through the boost map.
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -281,6 +287,7 @@ const sr20: EngineDefinition = {
   limiterCut: 'fuel',
   mechanicalLimit: 8000,
   // T28 ball-bearing-sized turbo.
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -302,6 +309,7 @@ const sr20: EngineDefinition = {
 // Toyota 4A-GE 16-valve (Corolla Levin/Sprinter Trueno AE86, 1983).
 const ae86: EngineDefinition = {
   ...roadEngine,
+  intakeControl: 'tvis',
   name: 'Toyota 4A-GE • AE86',
   bore: 0.081,
   stroke: 0.077,
@@ -364,7 +372,7 @@ const rd350: EngineDefinition = {
   },
   management: null,
   fuelSupply: null,
-  exhaust: { ...exhaustDefaults, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.35 },
+  exhaust: { ...exhaustDefaults, tailpipeAir: true, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.35 },
   parts: stockParts,
   cams: null,
   camSwitch: null,
@@ -413,7 +421,7 @@ const dt125: EngineDefinition = {
   mechanicalLimit: 10000,
   starterTorque: 25,
   fuelSystem: { kind: 'carburettor', chokeDiameter: 0.028, chokes: 1, acceleratorPump: false },
-  exhaust: { ...exhaustDefaults, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
+  exhaust: { ...exhaustDefaults, tailpipeAir: true, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
   twoStroke: {
     exhaustPort: { height: dtExhaust, width: 0.041, bridge: false, auxiliaryWidth: 0 },
     transfers: { count: 5, height: 0.0395, width: 0.07 },
@@ -462,7 +470,7 @@ const racing = (
     knockControl: false,
     calibration: 'current',
   },
-  exhaust: { ...exhaustDefaults, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
+  exhaust: { ...exhaustDefaults, tailpipeAir: true, catalyst: false, silencer: 'absorptive', tailpipeLength: 0.3 },
   ...rest,
 })
 const yz125: EngineDefinition = racing('Yamaha YZ125', 0.054, 0.0545, 8.6, 0.0265, {
@@ -564,6 +572,10 @@ const rs125: EngineDefinition = racing('Aprilia RS125 (Rotax)', 0.054, 0.0545, 8
 // recorded in docs/PRESETS.md.
 const twoJzBase: EngineDefinition = {
   ...axx,
+  intakeControl: 'fixed',
+  splitInjection: false,
+  twinCatalysts: false,
+  dualMass: false,
   name: 'Toyota 2JZ-GTE • Supra RZ',
   schemaVersion: ENGINE_SCHEMA_VERSION,
   layout: 'inline-6',
@@ -579,6 +591,7 @@ const twoJzBase: EngineDefinition = {
   inertia: 0.3,
   revLimit: 6800,
   mechanicalLimit: 7200,
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -612,6 +625,7 @@ const rb26Base: EngineDefinition = {
   inertia: 0.26,
   revLimit: 8000,
   mechanicalLimit: 8400,
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -647,6 +661,7 @@ const ej20Base: EngineDefinition = {
   inertia: 0.18,
   revLimit: 7600,
   mechanicalLimit: 8000,
+  thermalModel: 'oilJets',
   induction: {
     ...inductionDefaults.turbo,
     compressorMap: 'legacy',
@@ -830,15 +845,18 @@ export const realEngines: RealEngine[] = [
     label: 'Mitsubishi Evo VIII 4G63T',
     description:
       'The iron-block 4G63T from the Lancer Evolution VIII: a TD05HR-sized turbo at about 1.2 bar, tapering with RPM, and a big mid-range. The tuners’ favourite.',
-    rated: '206 kW at 6,500 RPM · 383 Nm at 3,500 RPM',
+    rated: '206 kW at 6,500 RPM · 392 Nm at 3,500 RPM',
     engine: {
       ...evo,
       management: shapedMaps(evo, {
         boost: [
-          [3000, 125000],
-          [3500, 113000],
-          [4000, 122000],
-          [6500, 105000],
+          [2000, 60000],
+          [2500, 80000],
+          [3000, 118000],
+          [3500, 116000],
+          [4000, 113000],
+          [5000, 105000],
+          [6500, 97000],
         ],
         lambda: [
           [3000, 1],
@@ -853,14 +871,19 @@ export const realEngines: RealEngine[] = [
     description:
       'The S15 Silvia Spec-R’s SR20DET: a ball-bearing T28-sized turbo and a broad, flat torque curve from 4,000 RPM. A drifting icon.',
     rated: '184 kW at 6,400 RPM · 275 Nm at 4,800 RPM (Nissan)',
-    // VTC: the intake cam advances 20° between 1,500 and 5,000 RPM.
+    // HKS S15 NVCS guidance, represented on the 500 rpm grid.
     engine: phased(
       sr20,
       shapedMaps(sr20, {
         boost: [
-          [3000, 45000],
-          [4800, 52000],
-          [6400, 80000],
+          [1500, 10000],
+          [2000, 20000],
+          [2500, 34000],
+          [3000, 42000],
+          [4800, 51000],
+          [5500, 55000],
+          [6000, 64000],
+          [6500, 77000],
         ],
         lambda: [
           [4000, 0.92],
@@ -869,10 +892,10 @@ export const realEngines: RealEngine[] = [
       }),
       20,
       [
-        [1400, 0],
-        [1500, 20],
-        [5000, 20],
-        [5100, 0],
+        [1000, 0],
+        [1050, 20],
+        [5700, 20],
+        [5750, 0],
       ],
     ),
   },

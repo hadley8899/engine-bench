@@ -7,7 +7,7 @@ import type { EngineDefinition } from './schema'
 /**
  * Published full-load torque, Nm, and the largest deviation each calibrated
  * preset is allowed (docs/PRESETS.md). The Golf and the K20A are read from
- * manufacturer curves; the others are their rated points only.
+ * manufacturer curves; as are the Evo and Silvia. Other references are rated points.
  */
 const published: Record<
   string,
@@ -50,16 +50,38 @@ const published: Record<
   '4G63T': {
     cc: 1997,
     points: [
-      [3500, 383, 12],
+      [1000, 140, 35],
+      [1500, 185, 18],
+      [2000, 240, 15],
+      [2500, 310, 18],
+      [3000, 380, 15],
+      [3500, 392, 12],
+      [4000, 390, 15],
+      [4500, 380, 15],
+      [5000, 360, 15],
+      [5500, 345, 15],
+      [6000, 325, 15],
       [6500, 302, 13],
+      [7000, 275, 15],
     ],
     kw: [6500, 206],
   },
   SR20DET: {
     cc: 1998,
     points: [
+      [1500, 175, 28],
+      [2000, 220, 22],
+      [2500, 250, 20],
+      [3000, 265, 18],
+      [3500, 270, 18],
+      [4000, 270, 18],
+      [4500, 275, 18],
       [4800, 275, 12],
+      [5000, 275, 18],
+      [5500, 275, 18],
+      [6000, 275, 18],
       [6400, 274, 12],
+      [7000, 250, 20],
     ],
     kw: [6400, 184],
   },
@@ -205,4 +227,53 @@ describe('real-engine presets', () => {
       }, 30000)
     })
   }
+})
+
+describe('production equipment', () => {
+  const golf = realEngines.find((p) => p.engine.name.includes('AXX'))!.engine
+  const toyota = realEngines.find((p) => p.engine.name.includes('4A-GE'))!.engine
+  function run(engine: EngineDefinition, rpm: number, throttle: number, coolant = 353.15) {
+    const core = createCore(engine, { ...normalConditions, coolant })
+    core.sound = false
+    core.setControls({ ignition: true, holdRpm: rpm, throttle })
+    for (let i = 0; i < 48000 * 4; i++) core.step()
+    return core.telemetry()
+  }
+
+  it('uses the paired runners below the T-VIS switch and opens both above it', () => {
+    const fixed = { ...toyota, intakeControl: 'fixed' as const }
+    expect(steady(toyota, 3000).torque).toBeGreaterThan(steady(fixed, 3000).torque + 4)
+    expect(steady(toyota, 5200).torque).toBeCloseTo(steady(fixed, 5200).torque, 8)
+  })
+  it('retards the cold split burn and heats the catalyst faster', () => {
+    const cold = run(golf, 1500, 0.2, 293.15)
+    const single = run({ ...golf, splitInjection: false }, 1500, 0.2, 293.15)
+    expect(cold.catalyst?.heating).toBe(true)
+    expect(cold.ecu.advance).toBe(-5)
+    expect(cold.catalyst!.temperature).toBeGreaterThan(single.catalyst!.temperature)
+    expect(cold.temperatures.egt[0]).toBeGreaterThan(single.temperatures.egt[0] + 20)
+    expect(run(golf, 1500, 0.2).catalyst?.heating).toBe(false)
+  })
+  it('loads the turbine through the catalysts and changes part-load combustion', () => {
+    const full = run(golf, 5000, 1)
+    const open = run({ ...golf, twinCatalysts: false }, 5000, 1)
+    expect(full.catalyst!.loss).toBeGreaterThan(2000)
+    expect(open.catalyst!.loss).toBe(0)
+    expect(full.induction.exhaustBackPressure).toBeGreaterThan(open.induction.exhaustBackPressure)
+    const fixed = run({ ...golf, intakeControl: 'fixed' }, 2000, 0.3)
+    expect(run(golf, 2000, 0.3).torque).toBeGreaterThan(fixed.torque)
+  })
+  it('couples both flywheel masses on a free start and locks them on RPM hold', () => {
+    const rigid = { ...golf, dualMass: false }
+    const crank = (engine: EngineDefinition) => {
+      const core = createCore(engine, normalConditions)
+      core.setControls({ ignition: true, starter: true })
+      for (let i = 0; i < 48000; i++) core.step()
+      return core.telemetry().rpm
+    }
+    const speed = crank(golf)
+    expect(speed).toBeGreaterThan(500)
+    expect(speed).not.toBe(crank(rigid))
+    expect(steady(golf, 3000).torque).toBe(steady(rigid, 3000).torque)
+  })
 })

@@ -617,7 +617,7 @@ describe('forced induction', () => {
     delete (old.induction as Record<string, unknown>).compressorMap
     delete (old.induction as Record<string, unknown>).turbineMap
     const migrated = validateEngine(old)
-    expect(migrated.schemaVersion).toBe(10)
+    expect(migrated.schemaVersion).toBe(11)
     expect(migrated.induction).toMatchObject({
       compressorMap: 'legacy',
       turbineMap: 'legacy',

@@ -24,6 +24,7 @@ export class DynoTest {
   private sumAbsorbed = 0
   private sumRpm = 0
   private sumRetard = 0
+  private reportedLeaks = 0
   private stress = 0
   private count = 0
   private lastBin = 0.8
@@ -186,6 +187,13 @@ export class DynoTest {
       return 0
     }
     this.frame++
+    const leaks = this.core.stress.leakingMask
+    if (leaks !== this.reportedLeaks) {
+      for (let i = 0; i < this.run.engine.cylinders; i++)
+        if ((leaks & ~this.reportedLeaks) & (1 << i))
+          this.run.warnings.push(`Head gasket started leaking on cylinder ${i + 1} at ${time.toFixed(2)} s.`)
+      this.reportedLeaks = leaks
+    }
     const failure = this.core.stress.failure
     if (failure) {
       this.abort(`${failure.title}. ${failure.detail}`)

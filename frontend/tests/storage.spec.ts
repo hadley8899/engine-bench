@@ -128,7 +128,7 @@ test('a two-stroke build and its run save, reload and load back', async ({ page 
   expect(errors).toEqual([])
 })
 
-test('a schema 10 mapped cam-motion multibank build and immutable run persist', async ({ page }) => {
+test('a schema 11 mapped cam-motion multibank build and immutable run persist', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const name = `Stage 12.4 V8 ${test.info().project.name} ${Date.now()}`
@@ -187,7 +187,7 @@ test('a schema 10 mapped cam-motion multibank build and immutable run persist', 
   expect(errors).toEqual([])
 })
 
-test('schema 10 representative turbo maps persist', async ({ page }) => {
+test('schema 11 representative turbo maps persist', async ({ page }) => {
   const name = `Stage 12 turbo maps ${test.info().project.name} ${Date.now()}`
   await page.goto('/login')
   await page.getByLabel('Email', { exact: true }).fill('admin@example.test')
@@ -197,6 +197,9 @@ test('schema 10 representative turbo maps persist', async ({ page }) => {
   await openSection(page, 'Starting build')
   await page.getByRole('button', { name: 'Turbo hot hatch', exact: true }).click()
   await page.getByLabel('Build name', { exact: true }).fill(name)
+  await openSection(page, 'Parts')
+  await expect(page.getByRole('combobox', { name: 'Piston cooling' })).toHaveText('Oil jets')
+  await expect(page.getByRole('combobox', { name: 'Gasket damage' })).toHaveText('Leak before failure')
   await openSection(page, 'Forced induction')
   await expect(page.getByRole('combobox', { name: 'Compressor map' })).toHaveText(
     'Representative speed lines',
@@ -216,6 +219,9 @@ test('schema 10 representative turbo maps persist', async ({ page }) => {
     .filter({ hasText: name })
     .filter({ has: page.getByRole('button', { name: 'Load build', exact: true }) })
   await build.getByRole('button', { name: 'Load build', exact: true }).click()
+  await openSection(page, 'Parts')
+  await expect(page.getByRole('combobox', { name: 'Piston cooling' })).toHaveText('Oil jets')
+  await expect(page.getByRole('combobox', { name: 'Gasket damage' })).toHaveText('Leak before failure')
   await openSection(page, 'Forced induction')
   await expect(page.getByRole('combobox', { name: 'Compressor map' })).toHaveText(
     'Representative speed lines',

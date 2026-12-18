@@ -1,10 +1,10 @@
 # Engine Bench — Delivery Plan
 
-Updated: 6 November 2026
+Updated: 18 December 2026
 
 ## Active delivery goal
 
-Stage 12, fidelity and release readiness, is in progress through combustion calibration. Model 1.22.0/schema 10 moves best power into λ 0.86–0.90, bounds the λ 1.0-to-0.85 EGT drop to 30–60 K, corrects the high-advance Road knock case and adds representative RON 100 fuel for Japanese-market four-strokes. Older builds retain the schema-9 chemistry and knock calibration. Piston/turbine temperatures and partial damage are next; Stage 13's 3D overhaul follows Stage 12. Phase 2's human first-use check remains open and does not block later work.
+Stage 12 is complete. Model 1.23.0 and schema 11 add thermal equipment, partial gasket damage, preset hardware, revised manufacturer-curve fits, afterfire, sharing and browser recovery. See docs/VERIFICATION.md for measured support limits. Stage 13 follows, with the unfamiliar-user acceptance check last.
 
 Direction set by the user on 2 November 2026: make the bench fun and interesting to play with. The order of work is now:
 
@@ -12,7 +12,7 @@ Direction set by the user on 2 November 2026: make the bench fun and interesting
 2. Stage 6, tuning, temperatures and limits — complete. Combustion and knock (1.6.0), ignition/λ/boost maps with fuel-supply limits (1.7.0), per-cylinder temperatures (1.8.0), enrichment cooling (1.9.0), dissociation (1.10.0) and parts with estimated limits, failures and push-it tests (1.11.0).
 3. Stage 7, famous real engines — complete for the planned set: VW 2.0 TFSI (AXX), Honda K20A, Mitsubishi 4G63T, Nissan SR20DET, Toyota 4A-GE, Toyota 2JZ-GTE, Nissan RB26DETT, Subaru EJ20 and GM LS3.
 4. Stage 8, camshafts and valve timing — complete (model 1.13.0; user decision of 4 November 2026 to do it after the famous inline-fours).
-The UI revision (Stage 9) is complete (brought forward by the user on 4 November 2026; its first-use check moved to the end of the plan on 5 November), as are two-stroke engines (Stage 10, 5 November) and other layouts with their famous engines (Stage 11, 6 November). Fidelity and release readiness (Stage 12) is in progress through model 1.22.0's combustion calibration; the 3D overhaul remains last (Stage 13; user decision, 4 November 2026).
+The UI revision (Stage 9) is complete (brought forward by the user on 4 November 2026; its first-use check moved to the end of the plan on 5 November), as are two-stroke engines (Stage 10, 5 November) and other layouts with their famous engines (Stage 11, 6 November). Fidelity and release readiness (Stage 12) is complete with model 1.23.0; the 3D overhaul remains last (Stage 13; user decision, 4 November 2026).
 
 ## Product direction
 
@@ -390,30 +390,30 @@ Forced induction and combustion:
 
 Temperatures and limits:
 
-- [ ] Bring piston crown and turbine inlet temperatures towards published ranges (the hot hatch crown reaches about 376 °C), add oil-jet piston cooling, then lower the crown and turbine limits towards real values (now 437–497 °C and 1,100 °C to fit the model).
-- [ ] Add partial damage (an engine that keeps running with a damaged part), and decide whether wear belongs in the sandbox.
+- [x] Model 1.23.0 adds selectable piston oil jets, a 150 ms turbine inlet probe and estimated crown limits of 360/375/400 °C and a turbine limit of 1,050 °C. At 5,000 RPM the hot hatch crown falls from 328 to 277 °C. Earlier definitions keep the original limits and instantaneous turbine stress.
+- [x] Progressive gasket overload opens a cylinder-specific gas leak halfway to failure. Compression falls while the engine continues. The leak carries across live edits, appears in the status strip and pull warnings, and clears on rebuild. Keep cumulative wear out of the sandbox so identical experiments start in the same state.
 
 Presets:
 
-- [ ] Represent the remaining preset features: intake manifold flaps (Golf), T-VIS (4A-GE), split injection for catalyst heating, twin catalysts' back pressure and the dual-mass flywheel.
-- [ ] Replace the Evo, SR20 and 4A-GE rated-point calibrations with full manufacturer or dyno curves if they can be sourced, and the i-VTC and VTC phasing fits with published cam maps.
+- [x] The Golf now uses low-load tumble flaps, split direct injection for cold catalyst heating, twin catalyst pressure loss and dual-mass drive. The AE86 uses T-VIS. Workshop → Parts and limits exposes each feature. Model assumptions are in docs/SIMULATION.md.
+- [x] Calibrate against available curves and cam schedules. Mitsubishi and Nissan Japanese brochure curves replace the two-point Evo VIII and manual S15 references. The Nissan uses the HKS NVCS speed window. A full 88 kW Japanese net AE86 curve and production FD2/S15 cam tables could not be sourced. Keep the AE86 rated points and inferred phasing where data are missing. Sources, deviations and variant distinctions are recorded in docs/PRESETS.md.
 
 Sound:
 
-- [ ] Let rich exhaust burn where it meets outside air at the tailpipe, and model secondary-air injection, so afterfire covers these cases. Rich running is silent now because the exhaust has no spare oxygen.
+- [x] Tailpipe mixing supports hot rich afterfire after the silencer. Optional secondary air supplies upstream oxygen. Both pathways use the acoustic model only. Saved exhausts without these switches retain the original oxygen balance.
 
 Checks:
 
-- [x] Run the backend tests in Docker after the schema changes. On 6 November, model 1.18.0 and engine schema 6 passed all 35 Pest tests (196 assertions); the isolated browser-storage API also passed all six cases in Chromium and Firefox against its dedicated test database, including a cam-motion/valve-relief multibank build and immutable run.
-- [x] Make the existing browser suite reliable. On 6 November the Stage 12.1–12.4 worker workflows passed in Chromium and Firefox, and the isolated storage cases passed separately in both browsers. The complete Chromium suite passed 41 enabled cases with its three storage cases deliberately skipped; final details are recorded in `docs/VERIFICATION.md`.
+- [x] Run the backend tests in Docker after the schema changes. Model 1.23.0/schema 11 passed 36 Pest tests (206 assertions) in Docker. The isolated persistence suite passed all eight cases across Chromium and Firefox against its dedicated test database.
+- [x] Make the existing browser suite reliable. The full Chromium suite passed all 48 enabled cases. Its four storage cases passed in the isolated run. Chromium is the current release gate at the user’s direction. Details are in `docs/VERIFICATION.md`.
 
 Release readiness:
 
-- [ ] Improve thermal behaviour, forced induction, valvetrain and mechanical-limit models in bounded increments.
-- [ ] Add browser compatibility/performance checks, accessible controls, recovery from audio suspension and worker errors.
-- [ ] Choose supported browsers/hardware and publish measured limits.
-- [ ] Add shareable build links after downloadable recipes work; mark submitted results as unverified unless independently verified.
-- [ ] Extend exports/sharing and add wear only where it supports the established core experience. Keep explicitly unverified sharing available; add server-side verification before trusted leaderboards or verified performance claims.
+- [x] Bounded model revisions cover heat transfer, turbo maps and torque control, progressive valve float, clearance, thermal overload and a leaking gasket. Legacy simulation fingerprints are checked separately.
+- [x] Added a browser performance and keyboard check, fresh audio startup after interruption, and on-demand worker recreation after errors. Both browsers retain an interrupted pull’s published samples and reason and complete a retry.
+- [x] Desktop Chromium 156 and Firefox 157 on Apple silicon macOS are the measured target. Node block costs, browser frame intervals, callback timing and worker timings are in docs/VERIFICATION.md. Live two-stroke twins remain best effort.
+- [x] Library shares the applied recipe as a bounded gzip URL fragment. Recipients approve loading before it replaces local edits. Saved and exported user results are unverified.
+- [x] Export a complete or aborted run as versioned, explicitly unverified JSON including its snapshots. Lifetime wear and trusted competitions remain outside the sandbox. Any future verified claim or trusted leaderboard requires independent server-side verification first.
 
 ### 13. 3D overhaul
 
