@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { batchCutawayMeshes } from './batchCutawayMeshes'
+import { useExplodedCutaway } from './useExplodedCutaway'
+import { createCutawayRenderer, fitCutawayBox, observeCutawaySize, onCutawayTap, startCutawayLoop, watchCutawayContext } from './cutawayRendering'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -37,6 +40,7 @@ export function EngineView({
   const container = useRef<HTMLDivElement>(null)
   const options = useRef({ slow, overlays, selected, onSelect })
   const [failed, setFailed] = useState(false)
+  const { exploded, explodedViewRef, separateAssembliesRef, toggleExploded } = useExplodedCutaway()
   const cameraPreset = useRef<((name: string) => void) | null>(null)
   /** Camera kept across rebuilds (live edits), relative to block size. */
   const view = useRef<{
@@ -51,18 +55,13 @@ export function EngineView({
     const host = container.current!
     let renderer: THREE.WebGLRenderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      renderer = createCutawayRenderer(host)
     } catch {
       const timer = window.setTimeout(() => setFailed(true), 0)
       return () => window.clearTimeout(timer)
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    renderer.setClearColor(0x101a20, 0)
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    const stopWatching = watchCutawayContext(renderer.domElement, setFailed)
     renderer.toneMappingExposure = 0.95
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    host.appendChild(renderer.domElement)
     renderer.domElement.setAttribute(
       'aria-label',
       'Interactive inline-four cutaway; drag to orbit and scroll to zoom',
@@ -93,29 +92,17 @@ export function EngineView({
     controls.minDistance = 0.35 * size
     controls.maxDistance = 1.6 * size
     const pmrem = new THREE.PMREMGenerator(renderer)
-    const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environment = environment
-    scene.add(new THREE.HemisphereLight(0xc9d7df, 0x10161a, 0.65))
+    const room = new RoomEnvironment()
+    const environment = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    scene.environment = environment.texture
+    scene.add(new THREE.HemisphereLight(0xc9d7df, 0x10161a, 0.85))
     const key = new THREE.DirectionalLight(0xfff5e8, 3.1)
     key.position.set(0.8 * size, 1.6 * size, 1.1 * size)
-    key.castShadow = true
-    key.shadow.mapSize.set(1024, 1024)
-    key.shadow.bias = -0.0005
-    const reach = 0.6 * Math.max(size, 1)
-    Object.assign(key.shadow.camera, {
-      left: -reach,
-      right: reach,
-      top: reach,
-      bottom: -reach,
-      far: 6 * Math.max(size, 1),
-    })
     scene.add(key)
     const rim = new THREE.DirectionalLight(0x9ec9df, 1.8)
     rim.position.set(-1.2 * size, 0.6 * size, -1 * size)
     scene.add(rim)
-    const fill = new THREE.DirectionalLight(0x8bb6ce, 0.85)
-    fill.position.set(-1 * size, 0.3 * size, 1 * size)
-    scene.add(fill)
     // Small deterministic grain map: local asset, no network or random rebuilds.
     const grainPixels = new Uint8Array(64 * 64 * 4)
     let grainSeed = 173
@@ -189,7 +176,7 @@ export function EngineView({
       metalness: 0.25,
       roughness: 0.2,
     })
-    const meshes: THREE.Mesh[] = []
+    let meshes: THREE.Mesh[] = []
     const pistons: THREE.Mesh[] = [],
       rods: THREE.Group[] = [],
       pins: THREE.Mesh[] = [],
@@ -199,6 +186,19 @@ export function EngineView({
       valves: THREE.Mesh[][] = [],
       cams: THREE.Group[] = []
     const valveSprings: THREE.Mesh[][] = []
+    const gasketMaterials: THREE.MeshStandardMaterial[] = []
+    const rodMaterials: THREE.MeshStandardMaterial[] = []
+    const valveMaterials: THREE.MeshStandardMaterial[] = []
+    const assembly = () => {
+      const group = new THREE.Group()
+      scene.add(group)
+      return group
+    }
+    const headAssembly = assembly()
+    const timingAssembly = assembly()
+    const intakeAssembly = assembly()
+    const exhaustAssembly = assembly()
+    let parentAssembly: THREE.Object3D = scene
     const timingPulleys: { group: THREE.Group; ratio: number }[] = []
     function mesh(
       geometry: THREE.BufferGeometry,
@@ -206,7 +206,7 @@ export function EngineView({
       x: number,
       y: number,
       z: number,
-      parent: THREE.Object3D = scene,
+      parent: THREE.Object3D = parentAssembly,
     ) {
       const m = new THREE.Mesh(geometry, material)
       m.position.set(x, y, z)
@@ -217,7 +217,7 @@ export function EngineView({
       return m
     }
     const roundedBox = (x: number, y: number, z: number, radius: number) =>
-      new RoundedBoxGeometry(x, y, z, 3, radius)
+      new RoundedBoxGeometry(x, y, z, 2, radius)
     // Every part is sized from the bore so tiny and huge builds keep their look.
     const u = engine.bore
     const spacing = u * 1.18
@@ -272,6 +272,7 @@ export function EngineView({
     }
     mesh(roundedBox(width, 0.25 * u, 0.3 * u, 0.04 * u),
       casting, 0, baseY + 0.2 * u, -0.48 * u)
+    parentAssembly = headAssembly
     const headHeight = 0.42 * u
     mesh(
       roundedBox(width, headHeight, 0.62 * u, 0.08 * u),
@@ -307,6 +308,7 @@ export function EngineView({
           steel, x, head + 0.96 * u, z)
       }
     }
+    parentAssembly = scene
     // A cast sump and gasket line give the lower half a recognisable engine
     // silhouette instead of reading as a rectangular display plinth.
     mesh(
@@ -345,7 +347,7 @@ export function EngineView({
     for (const z of [-0.25 * u, 0.25 * u]) {
       const cam = new THREE.Group()
       cam.position.set(0, head + 0.85 * u, z)
-      scene.add(cam)
+      headAssembly.add(cam)
       cams.push(cam)
       const shaft = mesh(
         new THREE.CylinderGeometry(0.055 * u, 0.055 * u, width + 0.32 * u, 20),
@@ -388,6 +390,7 @@ export function EngineView({
       }
     }
     // Open timing end: two equal cam wheels, crank wheel at half their radius.
+    parentAssembly = timingAssembly
     const timingX = -width / 2 - 0.16 * u
     const timingWheels = [
       { y: 0, z: 0, radius: 0.095 * u, ratio: 1 },
@@ -397,7 +400,7 @@ export function EngineView({
     for (const wheel of timingWheels) {
       const group = new THREE.Group()
       group.position.set(timingX, wheel.y, wheel.z)
-      scene.add(group)
+      timingAssembly.add(group)
       timingPulleys.push({ group, ratio: wheel.ratio })
       const rim = mesh(new THREE.TorusGeometry(wheel.radius - 0.018 * u, 0.018 * u, 8, 40),
         steel, 0, 0, 0, group)
@@ -456,6 +459,7 @@ export function EngineView({
     const crankNose = mesh(new THREE.CylinderGeometry(0.055 * u, 0.055 * u, 0.32 * u, 20),
       steel, -width / 2 - 0.08 * u, 0, 0)
     crankNose.rotation.z = Math.PI / 2
+    parentAssembly = scene
     // Main journals occupy only the gaps between throws. A continuous shaft
     // through each throw would intersect the rod as it swings through BDC.
     for (let i = 0; i < 5; i++) {
@@ -532,22 +536,37 @@ export function EngineView({
           y,
           0,
         ).rotation.x = Math.PI / 2
+      const gasket = forged.clone()
+      gasket.emissive.setHex(0xff3516)
+      gasketMaterials.push(gasket)
+      const fireRing = mesh(new THREE.TorusGeometry(0.52 * u, 0.023 * u, 10, 40),
+        gasket, x, head + 0.085 * u, 0, headAssembly)
+      fireRing.rotation.x = Math.PI / 2
+      if (engine.thermalModel === 'oilJets') {
+        const jet = mesh(new THREE.CylinderGeometry(0.022 * u, 0.038 * u, 0.16 * u, 12),
+          brass, x - 0.25 * u, boreBottom - 0.13 * u, -0.53 * u)
+        jet.rotation.z = -0.37
+        jet.rotation.x = 0.4
+      }
       // Rigid I-section rod: its eyes and cap must not stretch during motion.
       const rod = new THREE.Group()
       scene.add(rod)
       rods.push(rod)
+      const rodMetal = forged.clone()
+      rodMetal.emissive.setHex(0xff3516)
+      rodMaterials.push(rodMetal)
       const rodLength = engine.rodLength
       mesh(roundedBox(0.09 * u, rodLength - 0.33 * u, 0.16 * u, 0.02 * u),
-        forged, 0, 0.035 * u, 0, rod)
+        rodMetal, 0, 0.035 * u, 0, rod)
       for (const z of [-0.095 * u, 0.095 * u])
         mesh(roundedBox(0.16 * u, rodLength - 0.33 * u, 0.045 * u, 0.015 * u),
-          forged, 0, 0.035 * u, z, rod)
+          rodMetal, 0, 0.035 * u, z, rod)
       for (const [y, radius, thickness] of [
         [-rodLength / 2, 0.215 * u, 0.055 * u],
         [rodLength / 2, 0.105 * u, 0.035 * u],
       ]) {
         const eye = mesh(new THREE.TorusGeometry(radius, thickness, 12, 32),
-          forged, 0, y, 0, rod)
+          rodMetal, 0, y, 0, rod)
         eye.rotation.y = Math.PI / 2
       }
       mesh(roundedBox(0.19 * u, 0.09 * u, 0.44 * u, 0.025 * u),
@@ -617,11 +636,15 @@ export function EngineView({
       gas.castShadow = false
       gas.userData.cylinder = i
       chambers.push(gas)
+      parentAssembly = headAssembly
+      const valveMetal = steel.clone()
+      valveMetal.emissive.setHex(0xff3516)
+      valveMaterials.push(valveMetal)
       const springs: THREE.Mesh[] = []
       const pair = [-1, 1].map((v) => {
         const valve = mesh(
           new THREE.CylinderGeometry(0.17 * u, 0.12 * u, 0.05 * u, 24),
-          steel,
+          valveMetal,
           x,
           head + 0.16 * u,
           v * 0.25 * u,
@@ -640,13 +663,13 @@ export function EngineView({
         mesh(new THREE.CylinderGeometry(0.095 * u, 0.095 * u, 0.06 * u, 24),
           forged, 0, 0.54 * u, 0, valve)
         const springPoints: THREE.Vector3[] = []
-        for (let j = 0; j <= 96; j++) {
-          const t = j / 96, a = t * Math.PI * 12
+        for (let j = 0; j <= 60; j++) {
+          const t = j / 60, a = t * Math.PI * 12
           springPoints.push(new THREE.Vector3(0.065 * u * Math.cos(a), t * 0.36 * u, 0.065 * u * Math.sin(a)))
         }
         // Scale the helix axially as it compresses; its seat stays on the head.
         const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints),
-          96, 0.012 * u, 6, false), steel, x, head + 0.3 * u, v * 0.25 * u)
+          60, 0.012 * u, 6, false), steel, x, head + 0.3 * u, v * 0.25 * u)
         spring.scale.y = 1
         springs.push(spring)
         mesh(new THREE.CylinderGeometry(0.1 * u, 0.1 * u, 0.025 * u, 24),
@@ -675,6 +698,7 @@ export function EngineView({
         head + 0.02 * u,
         0,
       ).castShadow = false
+      parentAssembly = scene
       const bearing = mesh(
         new THREE.CylinderGeometry(0.26 * u, 0.26 * u, 0.16 * u, 32),
         forged,
@@ -917,6 +941,7 @@ export function EngineView({
     // reads from the default view: a plenum on runners carrying the
     // carburettor or throttle body, injectors in the runners, or (direct
     // injection) injectors beside the spark plugs.
+    parentAssembly = intakeAssembly
     const fuelSystem = engine.fuelSystem
     const intakeMetal = new THREE.MeshStandardMaterial({
       color: 0x69767c,
@@ -1004,6 +1029,7 @@ export function EngineView({
         darkMetal, intakeConnection.x + 0.13 * u, intakeConnection.y + 0.18 * u, intakeConnection.z)
       intakeConnection.x += 0.26 * u
     }
+    parentAssembly = scene
     // Exhaust system on the +z side, drawn from the build's exhaust settings:
     // headers sized by length, a 4-1 or 4-2-1 merge, catalyst, silencer and
     // tailpipe. It glows with the header wall temperature and flashes on
@@ -1123,6 +1149,7 @@ export function EngineView({
       }
       coupling(intakeConnection.clone().add(new THREE.Vector3(0.2 * u, 0, 0)), new THREE.Vector3(1, 0, 0))
     }
+    parentAssembly = exhaustAssembly
     // Sweep the individual primaries forward and down into a collector. This
     // keeps all four tubes readable instead of laying them across the cam cover.
     const ports = [0, 1, 2, 3].map(
@@ -1202,13 +1229,13 @@ export function EngineView({
       pipeRadius * 1.3,
     )
     const along = (share: number) => runStartZ - 0.45 * u - share * (length - 0.45 * u)
-    if (exhaust.catalyst)
+    if (exhaust.catalyst) for (const share of engine.twinCatalysts ? [0.15, 0.37] : [0.2])
       mesh(
         new THREE.CylinderGeometry(0.3 * u, 0.3 * u, 0.7 * u, 24),
         aluminium,
         runX,
         runY,
-        along(0.2),
+        along(share),
       ).rotation.x = Math.PI / 2
     if (exhaust.silencer !== 'straight') {
       const chambered = exhaust.silencer === 'chambered'
@@ -1282,20 +1309,36 @@ export function EngineView({
       puff.castShadow = false
       smokePuffs.push({ mesh: puff, material, offset: i / 6 })
     }
-    scene.updateMatrixWorld(true)
+    meshes = batchCutawayMeshes(meshes, new Set([...pins, ...valves.flat(), ...valveSprings.flat()]))
+    // Keep gas, smoke and floor helpers out of the physical framing bounds.
+    const physicalParts = meshes.filter((part) =>
+      !chambers.includes(part) && part !== fire && part !== fireCore &&
+      !smokePuffs.some((puff) => puff.mesh === part))
     const bounds = new THREE.Box3()
-    // Gas volumes have unit-height geometry until the first animation frame;
-    // exclude those overlays from physical framing bounds.
-    for (const part of meshes)
-      if (!chambers.includes(part)) bounds.expandByObject(part)
-    const overviewCentre = bounds.getCenter(new THREE.Vector3())
-    const overviewRadius = bounds.getSize(new THREE.Vector3()).length() / 2
-    let fittedView: string | null = kept ? null : 'Overview'
+    const updateBounds = () => {
+      scene.updateMatrixWorld(true)
+      bounds.makeEmpty()
+      for (const part of physicalParts) bounds.expandByObject(part)
+    }
+    const positionAssemblies = (enabled: boolean) => {
+      headAssembly.position.y = enabled ? 1.65 * u : 0
+      timingAssembly.position.x = enabled ? -1.1 * u : 0
+      intakeAssembly.position.set(0, enabled ? 0.55 * u : 0, enabled ? -1.8 * u : 0)
+      exhaustAssembly.position.set(0, enabled ? -0.2 * u : 0, enabled ? 1.9 * u : 0)
+      updateBounds()
+    }
+    positionAssemblies(explodedViewRef.current)
+    let fittedView: string | null = kept && !explodedViewRef.current ? null : 'Overview'
     const fitCamera = (name: string) => {
-      let target = overviewCentre.clone(), radius = overviewRadius
+      if (name === 'Overview') {
+        fitCutawayBox(camera, controls, bounds, new THREE.Vector3(0.65, 0.4, 1))
+        return
+      }
+      let target = new THREE.Vector3()
+      let radius = size / 2
       let direction = new THREE.Vector3(0.65, 0.4, 1)
       if (name === 'Timing') {
-        target = new THREE.Vector3(timingX, (head + 0.85 * u) / 2, 0)
+        target = new THREE.Vector3(timingX + timingAssembly.position.x, (head + 0.85 * u) / 2, 0)
         radius = (head + 1.3 * u) * 0.55
         direction = new THREE.Vector3(-1, 0.15, 0.3)
       } else if (name === 'Crank') {
@@ -1319,15 +1362,31 @@ export function EngineView({
       controls.update()
     }
     cameraPreset.current = (name) => { fittedView = name; fitCamera(name) }
+    separateAssembliesRef.current = (enabled) => {
+      positionAssemblies(enabled)
+      cameraPreset.current?.('Overview')
+    }
     const leavePreset = () => { fittedView = null }
     controls.addEventListener('start', leavePreset)
+    // A soft contact shadow anchors the block without a second geometry pass
+    // or per-pixel shadow sampling on every small metal part.
+    const shadowResolution = 32
+    const shade = new Uint8Array(shadowResolution * shadowResolution * 4)
+    for (let y = 0; y < shadowResolution; y++)
+      for (let x = 0; x < shadowResolution; x++) {
+        const radius = Math.hypot(2 * x / (shadowResolution - 1) - 1, 2 * y / (shadowResolution - 1) - 1)
+        shade[(y * shadowResolution + x) * 4 + 3] = 130 * Math.max(0, 1 - radius) ** 2
+      }
+    const contactShadow = new THREE.DataTexture(shade, shadowResolution, shadowResolution)
+    contactShadow.magFilter = THREE.LinearFilter
+    contactShadow.minFilter = THREE.LinearFilter
+    contactShadow.needsUpdate = true
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(1.18 * Math.max(size, 1), 64),
-      new THREE.ShadowMaterial({ transparent: true, opacity: 0.28 }),
+      new THREE.PlaneGeometry(width * 1.8, 3.8 * u),
+      new THREE.MeshBasicMaterial({ map: contactShadow, transparent: true, depthWrite: false }),
     )
     floor.rotation.x = -Math.PI / 2
     floor.position.y = groundY + 0.001 * size
-    floor.receiveShadow = true
     scene.add(floor)
     meshes.push(floor)
     const grid = new THREE.GridHelper(1.6, 32, 0x315260, 0x202e34)
@@ -1352,34 +1411,31 @@ export function EngineView({
         camera,
       )
       const hit = raycaster
-        .intersectObjects([...pistons, ...chambers], false)
+        .intersectObjects(explodedViewRef.current ? pistons : [...pistons, ...chambers], false)
         .find((h) => typeof h.object.userData.cylinder === 'number')
       if (hit) options.current.onSelect(hit.object.userData.cylinder)
     }
-    renderer.domElement.addEventListener('pointerup', click)
-    const resize = new ResizeObserver(() => {
-      const w = host.clientWidth,
-        // Keep the cylinder controls outside the rendered scene at every zoom.
-        h = Math.max(1, host.clientHeight - 112)
+    const stopPicking = onCutawayTap(renderer.domElement, click)
+    const stopSizing = observeCutawaySize(host, (w, h) => {
       renderer.setSize(w, h)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       if (fittedView) fitCamera(fittedView)
     })
-    resize.observe(host)
-    let frame = 0,
-      last = performance.now(),
-      inspectionAngle = 0,
+    let inspectionAngle = 0,
       lastSample = -1,
       receivedAt = performance.now()
     const up = new THREE.Vector3(0, 1, 0)
     const frameEvents = emptyEvents()
-    const animate = () => {
-      frame = requestAnimationFrame(animate)
-      const now = performance.now(),
-        dt = Math.min((now - last) / 1000, 0.05)
-      last = now
+    const rodDirection = new THREE.Vector3()
+    const stopDrawing = startCutawayLoop(renderer, scene, camera, controls, () => ({
+      sample: telemetry.current?.sample,
+      options: options.current,
+      moving: options.current.slow || (telemetry.current?.rpm ?? 0) > 0,
+    }), (now, dt) => {
       const t = telemetry.current
+      const failure = t?.stress.failure
+      const leaking = t?.stress.leakingCylinders
       const intakePhase = t?.ecu.camPhase?.intake ?? 0
       const exhaustPhase = t?.ecu.camPhase?.exhaust ?? 0
       const events = valveEvents(
@@ -1424,8 +1480,7 @@ export function EngineView({
         const from = pins[i].position,
           to = pistons[i].position
         rods[i].position.copy(from).add(to).multiplyScalar(0.5)
-        const direction = to.clone().sub(from)
-        rods[i].quaternion.setFromUnitVectors(up, direction.normalize())
+        rods[i].quaternion.setFromUnitVectors(up, rodDirection.subVectors(to, from).normalize())
         const degrees = (phase * 180) / Math.PI,
           colour = phaseColours[Math.floor(degrees / 180)]
         const material = chambers[i].material as THREE.MeshStandardMaterial
@@ -1444,9 +1499,20 @@ export function EngineView({
           (options.current.selected === i ? 1.4 : 0.5) +
           (options.current.overlays && degrees < 65 ? 1.2 : 0) +
           (knocking ? 2 : 0)
-        // Visible from about 250 °C, bright by 380 °C.
-        ;(pistons[i].material as THREE.MeshStandardMaterial).emissiveIntensity =
-          t ? Math.min(1.2, Math.max(0, (t.temperatures.crown[i] - 523) / 110)) : 0
+        const failedCylinder = failure?.cylinder === i + 1 ? failure.key : null
+        gasketMaterials[i].emissiveIntensity =
+          failedCylinder === 'headGasket' || leaking?.includes(i + 1) ? 1.5 : 0
+        rodMaterials[i].emissiveIntensity =
+          failedCylinder === 'rodCompression' || failedCylinder === 'rodTension' ? 1.5 : 0
+        valveMaterials[i].emissiveIntensity =
+          failedCylinder === 'valveFloat' || failedCylinder === 'valveClearance' ? 1.5 : 0
+        // Thermal glow takes precedence over the cool cylinder selection tint.
+        const pistonMetal = pistons[i].material as THREE.MeshStandardMaterial
+        const heat = Math.min(1.2, Math.max(0, ((t?.temperatures.crown[i] ?? 0) - 523) / 110))
+        const pistonFailed = failedCylinder === 'crown' || failedCylinder === 'knock'
+        pistonMetal.emissive.setHex(heat > 0 || pistonFailed ? 0xff3a10 : 0x4aa5c9)
+        pistonMetal.emissiveIntensity = pistonFailed ? 1.5 : heat || (options.current.selected === i ? 0.22 : 0)
+        chambers[i].visible = !explodedViewRef.current
         // Spark flashes from ignition until early in the power stroke, at the
         // timing the ECU is using (map and knock retard included).
         const advance = t
@@ -1506,6 +1572,8 @@ export function EngineView({
         innerFlash.opacity +=
           (pop * 0.82 - innerFlash.opacity) * flameResponse
         flash.emissiveIntensity = flash.opacity * 3.5
+        fire.visible = flash.opacity > 0.01
+        fireCore.visible = innerFlash.opacity > 0.01
         fire.scale.set(0.85 + flash.opacity * 0.25, 0.7 + flash.opacity, 0.85)
         fireCore.scale.set(
           0.8 + innerFlash.opacity * 0.2,
@@ -1528,6 +1596,7 @@ export function EngineView({
           puff.mesh.scale.set(puffScale, puffScale * 0.78, puffScale * 1.35)
           puff.material.opacity =
             smokeStrength * Math.sin(Math.PI * progress) * (1 - progress * 0.45)
+          puff.mesh.visible = puff.material.opacity > 0.005
         }
       }
       if (t && t.induction.kind !== 'none') {
@@ -1540,41 +1609,42 @@ export function EngineView({
         if (t.induction.kind === 'centrifugal' || t.induction.kind === 'roots')
           spinner.rotation.x += slowRate * dt
         else spinner.rotation.z += slowRate * dt
-        if (hotHousing)
-          hotHousing.emissiveIntensity = Math.min(
-            1.5,
-            Math.max(0, t.induction.boost / 1e5) * 1.2,
-          )
+        if (hotHousing) {
+          const temperature = t.stress.limits.find((limit) => limit.key === 'turbineTemperature')?.value ?? 0
+          hotHousing.emissiveIntensity = failure?.key === 'turboSpeed' || failure?.key === 'turbineTemperature'
+            ? 1.5 : Math.min(1.2, Math.max(0, (temperature - 773) / 460))
+        }
       }
-      controls.update()
-      renderer.render(scene, camera)
-    }
-    animate()
+    })
     return () => {
       view.current = {
         position: camera.position.clone(),
         target: controls.target.clone(),
         size,
       }
-      cancelAnimationFrame(frame)
-      resize.disconnect()
+      stopDrawing()
+      stopWatching()
+      stopSizing()
       cameraPreset.current = null
+      separateAssembliesRef.current = null
       controls.removeEventListener('start', leavePreset)
       controls.dispose()
-      renderer.domElement.removeEventListener('pointerup', click)
+      stopPicking()
       for (const m of meshes) {
         m.geometry.dispose()
         const mats = Array.isArray(m.material) ? m.material : [m.material]
         for (const mat of mats) mat.dispose()
       }
       grid.geometry.dispose()
+      for (const material of gridMaterials) material.dispose()
+      contactShadow.dispose()
       castingGrain.dispose()
       environment.dispose()
       pmrem.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [engine, telemetry])
+  }, [engine, telemetry, explodedViewRef, separateAssembliesRef])
   return (
     <div className="engine-viewport" ref={container} data-testid="engine-view">
       {failed && (
@@ -1590,26 +1660,32 @@ export function EngineView({
         </span>
         <span>Drag to orbit · scroll to zoom · select a piston</span>
       </div>
-      <div className="camera-presets" role="group" aria-label="Engine camera views">
-        {['Overview', 'Timing', 'Crank', ...(engine.induction.kind === 'turbo' ? ['Turbo'] : [])].map((name) => (
-          <button key={name} type="button" disabled={failed}
-            onClick={() => cameraPreset.current?.(name)} aria-label={`${name} camera view`}>
-            {name}
+      <div className="cutaway-controls">
+        <div className="camera-presets" role="group" aria-label="Engine camera views">
+          {['Overview', 'Timing', 'Crank', ...(engine.induction.kind === 'turbo' ? ['Turbo'] : [])].map((name) => (
+            <button key={name} type="button" disabled={failed}
+              onClick={() => cameraPreset.current?.(name)} aria-label={`${name} camera view`}>
+              {name}
+            </button>
+          ))}
+          <button type="button" disabled={failed} aria-pressed={exploded}
+            onClick={toggleExploded}>
+            Exploded
           </button>
-        ))}
-      </div>
-      <div className="cylinder-selector">
-        {[0, 1, 2, 3].map((i) => (
-          <button
-            key={i}
-            className={selected === i ? 'selected' : ''}
-            onClick={() => onSelect(i)}
-            aria-label={`Inspect cylinder ${i + 1}`}
-          >
-            CYL {i + 1}
-            <small>{phaseName(telemetry.current?.phases[i] ?? 0)}</small>
-          </button>
-        ))}
+        </div>
+        <div className="cylinder-selector">
+          {[0, 1, 2, 3].map((i) => (
+            <button
+              key={i}
+              className={selected === i ? 'selected' : ''} aria-pressed={selected === i}
+              onClick={() => onSelect(i)}
+              aria-label={`Inspect cylinder ${i + 1}`}
+            >
+              CYL {i + 1}
+              <small>{phaseName(telemetry.current?.phases[i] ?? 0)}</small>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

@@ -171,10 +171,6 @@
   text-align: center;
 }
 .cylinder-selector {
-  position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 6px;
 }
@@ -950,10 +946,6 @@
 }
 
 .camera-presets {
-  position: absolute;
-  bottom: 76px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 6px;
 }
@@ -1304,4 +1296,34 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Keep the cutaway controls within the view at phone widths and on V8s. */
+.engine-viewport canvas[hidden] {
+  display: none;
+}
+.cutaway-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 4px 10px 10px;
+}
+.cutaway-controls .camera-presets,
+.cutaway-controls .cylinder-selector {
+  width: max-content;
+  max-width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.camera-presets button[aria-pressed='true'] {
+  border-color: #eeb065;
+  color: #f2b96f;
+}
+@media (max-width: 480px) {
+  .engine-viewport .camera-presets { gap: 4px; }
+  .engine-viewport .camera-presets button { padding-inline: 7px; }
+  .engine-viewport .cylinder-selector button { padding-block: 5px; }
+  .engine-viewport .viewport-caption { inset-inline: 12px; }
 }

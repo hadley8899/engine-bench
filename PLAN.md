@@ -4,7 +4,7 @@ Updated: 18 December 2026
 
 ## Active delivery goal
 
-Stage 12 is complete. Model 1.23.0 and schema 11 add thermal equipment, partial gasket damage, preset hardware, revised manufacturer-curve fits, afterfire, sharing and browser recovery. See docs/VERIFICATION.md for measured support limits. Stage 13 follows, with the unfamiliar-user acceptance check last.
+Stage 12 is complete. Model 1.23.0 and schema 11 add thermal equipment, partial gasket damage, preset hardware, revised manufacturer-curve fits, afterfire, sharing and browser recovery. See docs/VERIFICATION.md for measured support limits. Stage 13 is underway, with the unfamiliar-user acceptance check last.
 
 Direction set by the user on 2 November 2026: make the bench fun and interesting to play with. The order of work is now:
 
@@ -417,6 +417,14 @@ Release readiness:
 
 ### 13. 3D overhaul
 
+The current increment is ready to deploy. Every supported layout has an exploded view, camera presets and a fallback when WebGL is unavailable. The inline-four has the most detailed assemblies and component warnings. The live Golf reached 29–32 FPS in short Chromium software-rendering runs. Stage 13 remains open for more definition-driven detail and component state across layouts, visual review and frame timing on representative hardware, and the final unfamiliar-user check. See `docs/VERIFICATION.md` for the Chromium measurements.
+
+First Stage 13 pass: the inline-four has an **Exploded** control that lifts the head and separates the timing drive, intake and exhaust while retaining the current engine state. The camera fits both assembly states. Inline-four pistons show the browser's selected cylinder; live telemetry marks overheated or failed pistons, failed rods and valves, leaking gaskets, and a hot or failed turbine. Oil jets and twin catalysts follow the active definition. The other four-stroke layouts now expose their pistons through half-bores and offer Overview and Crank views.
+
+All layouts reserve room below the canvas for their controls. The renderer starts at reduced detail on smaller views, skips redundant idle draws, and reduces resolution and shadows after sustained misses of the provisional 30 FPS budget. WebGL loss falls back to the rest of the bench and can recover when the browser restores the context. The browser checks for this increment use Chromium. Device coverage and the hardware frame budget remain open.
+
+The exploded view now covers inline-six, V6, cross-plane V8 and boxer-four bank assemblies, and the two-stroke single, parallel twin and V-twin. Low-detail nuts, ribs and other rigid inline-four geometry are batched by material within each moving assembly. The two-stroke pressure display uses a bounded pipe mesh and skips redundant colour uploads. Overview cameras fit projected part bounds. A soft contact shadow replaces the live shadow map on the inline-four. The renderer scales its drawing buffer under sustained misses of the provisional 30 FPS budget. The simulation and audio cores are unchanged.
+
 Intake and inspection follow-up: turbo builds now connect the compressor outlet to the intake through a finned intercooler when effectiveness is above zero, otherwise using a direct charge pipe. Silicone-style couplers and clamps mark the joints; carb/TBI builds use a sealed pressure hat, and direct-injection builds now retain an intake manifold. Overview fits the assembled bounds; Timing, Crank and conditional Turbo camera presets focus on the assemblies, with manual orbit preserved across rebuilds. Other supercharger charge routes and further housing refinement remain future work. Visual/mobile/performance verification remains pending.
 
 Mechanical-clearance follow-up: user reported rod/counterweight, timing-belt/turbo and exhaust-runner intersections, plus a disconnected turbine. Main journals now occupy only the gaps between throws, counterweights sit beside the rod, and big-end/beam geometry clears the crankpin. The turbo moves beyond the exhaust collector, with a collector-to-turbine inlet and turbine-outlet downpipe (no bypass route). Headers use separate depth lanes and bounded rounded bends, with convergence confined to collector junctions. Rendered acceptance remains pending.
@@ -431,7 +439,7 @@ The user reported on 2 November 2026 that the 3D graphics need improving and con
 
 - [x] Use physically based materials with environment lighting, shadows and tone mapping, while keeping the cutaway readable.
 - [ ] Add engine detail generated from the definition: block and head, cams and valves moving to the valve timing, timing belt or chain, intake and exhaust manifolds, turbocharger, intercooler piping and the exhaust system.
-- [ ] Add orbit and preset camera views, an exploded view and part highlighting on hover or selection.
+- [x] Add orbit and preset camera views, an exploded view and part highlighting on selection for all supported layouts.
 - [ ] Show Stage 6 state on the model: per-cylinder heat, a glowing exhaust manifold and turbine housing, knock flashes, failed components and the fitted parts.
 - [ ] Set and measure a frame budget on representative hardware, use device-dependent quality levels and keep a WebGL-free fallback.
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { useExplodedCutaway } from './useExplodedCutaway'
+import { createCutawayRenderer, fitCutawayBox, observeCutawaySize, onCutawayTap, startCutawayLoop, watchCutawayContext } from './cutawayRendering'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -134,6 +136,7 @@ export function TwoStrokeView({
   const container = useRef<HTMLDivElement>(null)
   const options = useRef({ slow, overlays, selected, onSelect })
   const [failed, setFailed] = useState(false)
+  const { exploded, explodedViewRef, separateAssembliesRef, toggleExploded } = useExplodedCutaway()
   const cameraPreset = useRef<((name: string) => void) | null>(null)
   const timing = portTiming(engine)
   useEffect(() => {
@@ -144,16 +147,12 @@ export function TwoStrokeView({
     const ts = engine.twoStroke!
     let renderer: THREE.WebGLRenderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      renderer = createCutawayRenderer(host)
     } catch {
       const timer = window.setTimeout(() => setFailed(true), 0)
       return () => window.clearTimeout(timer)
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    renderer.setClearColor(0x101a20, 0)
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 0.95
-    host.appendChild(renderer.domElement)
+    const stopWatching = watchCutawayContext(renderer.domElement, setFailed)
     renderer.domElement.setAttribute(
       'aria-label',
       `Interactive two-stroke ${engine.cylinders === 1 ? 'single' : engine.layout === 'v-2' ? '90 degree V-twin' : 'parallel twin'} cutaway showing the ports and exhaust pipe; drag to orbit and scroll to zoom`,
@@ -210,10 +209,23 @@ export function TwoStrokeView({
     const webs: THREE.Group[] = []
     const chambers: THREE.Mesh[] = []
     const sparks: THREE.MeshStandardMaterial[] = []
-    const ports: { mat: THREE.MeshStandardMaterial; top: number; kind: string; cylinder: number }[] = []
+    const ports: { mat: THREE.MeshStandardMaterial; top: number; kind: string }[][] = Array.from({ length: n }, () => [])
     const reeds: THREE.Group[] = []
     const discs: THREE.Group[] = []
-    const pipeMeshes: { geometry: THREE.BufferGeometry; cells: number[]; around: number }[] = []
+    const pipeMeshes: {
+      colours: THREE.BufferAttribute
+      rows: number
+      around: number
+      wave?: number[]
+      slot: number
+    }[] = []
+    const assemblies: {
+      head: THREE.Group
+      barrel: THREE.Group
+      intake: THREE.Group
+      exhaust: THREE.Mesh
+      side: number
+    }[] = []
     const pipeObjects: THREE.Object3D[] = []
     const portWindow = (
       x: number,
@@ -235,7 +247,7 @@ export function TwoStrokeView({
       })
       const g = new THREE.CylinderGeometry(radius * 1.005, radius * 1.005, top - bottom, 12, 1, true, centre - half, 2 * half)
       mesh(g, mat, x, (top + bottom) / 2, 0)
-      ports.push({ mat, top, kind, cylinder })
+      ports[cylinder].push({ mat, top, kind })
     }
     const angleOf = (width: number) => Math.asin(Math.min(0.999, width / u))
     const bottomDead = deck - engine.stroke
@@ -243,17 +255,19 @@ export function TwoStrokeView({
     const transferTop = deck - ts.transfers.height
     for (let i = 0; i < n; i++) {
       const bank = new THREE.Group()
-      if (engine.layout === 'v-2') {
-        bank.rotation.x = (i === 0 ? 1 : -1) * Math.PI / 4
-        scene.add(bank)
-        currentParent = bank
-      } else currentParent = scene
+      if (engine.layout === 'v-2') bank.rotation.x = (i === 0 ? 1 : -1) * Math.PI / 4
+      scene.add(bank)
+      const headAssembly = new THREE.Group()
+      const barrelAssembly = new THREE.Group()
+      const intakeAssembly = new THREE.Group()
+      bank.add(headAssembly, barrelAssembly, intakeAssembly)
+      currentParent = barrelAssembly
       const x = (i - (n - 1) / 2) * spacing
       // Liner, barrel casting behind it and the head.
       mesh(new THREE.CylinderGeometry(radius, radius, deck - bottomDead + skirt, 40, 1, true), liner, x, (deck + bottomDead - skirt) / 2, 0)
       const barrel = new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, deck - bottomDead + 0.2 * u, 40, 1, true, Math.PI / 2, Math.PI)
       mesh(barrel, casting, x, (deck + bottomDead) / 2, 0)
-      mesh(new RoundedBoxGeometry(u * 1.4, 0.32 * u, u * 1.4, 3, 0.06 * u), aluminium, x, deck + 0.24 * u, 0)
+      mesh(new RoundedBoxGeometry(u * 1.4, 0.32 * u, u * 1.4, 3, 0.06 * u), aluminium, x, deck + 0.24 * u, 0, headAssembly)
       // Exhaust faces the front; a bridged port is two windows.
       const exHalf = angleOf(ts.exhaustPort.width)
       if (ts.exhaustPort.bridge) {
@@ -275,6 +289,7 @@ export function TwoStrokeView({
         const lower = bottomDead - skirt + ts.intake.height
         portWindow(x, Math.PI, angleOf(ts.intake.width), lower + 0.3 * u, lower, 0x3be0b0, 'intake', i)
       }
+      currentParent = bank
       // Combustion chamber gas, piston, pin, rod and crank webs.
       const chamberMat = new THREE.MeshStandardMaterial({ color: 0xd7a356, emissive: 0xff7a12, transparent: true, opacity: 0.4, depthWrite: false })
       const chamber = mesh(new THREE.CylinderGeometry(radius * 0.97, radius * 0.97, 1, 32), chamberMat, x, deck, 0)
@@ -298,8 +313,8 @@ export function TwoStrokeView({
       }
       webs.push(web)
       const plug = new THREE.MeshStandardMaterial({ color: 0x5a3d16, emissive: 0x7fd3ff, emissiveIntensity: 0 })
-      mesh(new THREE.CylinderGeometry(0.06 * u, 0.06 * u, 0.3 * u, 12), plug, x, deck + 0.5 * u, 0)
-      mesh(new THREE.CylinderGeometry(0.09 * u, 0.09 * u, 0.25 * u, 12), ceramic, x, deck + 0.75 * u, 0)
+      mesh(new THREE.CylinderGeometry(0.06 * u, 0.06 * u, 0.3 * u, 12), plug, x, deck + 0.5 * u, 0, headAssembly)
+      mesh(new THREE.CylinderGeometry(0.09 * u, 0.09 * u, 0.25 * u, 12), ceramic, x, deck + 0.75 * u, 0, headAssembly)
       sparks.push(plug)
       // Crankcase: the rear half, cut away at the front.
       const ccRadius = r * 2.3
@@ -310,7 +325,7 @@ export function TwoStrokeView({
         // Reed block on the crankcase behind the cylinder; petals open on depression.
         const block = new THREE.Group()
         block.position.set(x, crankY + ccRadius * 0.6, -ccRadius * 0.95)
-        currentParent.add(block)
+        intakeAssembly.add(block)
         mesh(new THREE.BoxGeometry(0.7 * u, 0.5 * u, 0.25 * u), casting, 0, 0, -0.12 * u, block)
         const petal = new THREE.Group()
         mesh(new THREE.BoxGeometry(0.6 * u, 0.45 * u, 0.01 * u), material(0x272727, { metalness: 0.2 }), 0, -0.22 * u, 0, petal)
@@ -321,7 +336,7 @@ export function TwoStrokeView({
       if (ts.intake.kind === 'rotary') {
         const disc = new THREE.Group()
         disc.position.set(x + 0.75 * u, crankY, 0)
-        currentParent.add(disc)
+        intakeAssembly.add(disc)
         const shape = new THREE.Shape()
         const open = ((ts.intake.open + ts.intake.close) * Math.PI) / 180
         shape.absarc(0, 0, ccRadius * 0.9, open / 2, TAU - open / 2, false)
@@ -357,42 +372,34 @@ export function TwoStrokeView({
         }
         return segments[segments.length - 1].end / 2
       }
-      const rings = Math.max(48, Math.round(total / 0.006))
-      const sweep = sweptTube(path, total, rings, 24, radiusAt)
+      // Bounded visual tessellation. Physics retains every pipe cell.
+      const rings = Math.min(144, Math.max(48, Math.ceil(total / 0.009)))
+      const around = 18
+      const sweep = sweptTube(path, total, rings, around, radiusAt)
       const pipeMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.8, envMapIntensity: 0.25, side: THREE.DoubleSide })
       const pipeObject = mesh(sweep, pipeMat, 0, 0, 0)
-      pipeMeshes.push({ geometry: sweep, cells: Array.from({ length: rings + 1 }, (_, k) => k / rings), around: 24 })
+      const colours = sweep.attributes.color as THREE.BufferAttribute
+      colours.setUsage(THREE.DynamicDrawUsage)
+      pipeMeshes.push({ colours, rows: rings + 1, around, slot: -1 })
+      assemblies.push({ head: headAssembly, barrel: barrelAssembly, intake: intakeAssembly, exhaust: pipeObject, side })
       pipeObjects.push(pipeObject)
     }
     currentParent = scene
-    // Framing: the cylinder and crankcase, the pipe, or everything.
-    const engineBox = new THREE.Box3(
-      new THREE.Vector3(-(n - 1) * spacing / 2 - u, crankY - r * 3.2, -deck),
-      new THREE.Vector3((n - 1) * spacing / 2 + u, deck + 0.9 * u, deck),
-    )
+    // Fit actual bank and pipe bounds, excluding transient gas and rods.
+    const physicalParts = meshes.filter((mesh) =>
+      !pipeObjects.includes(mesh) && !chambers.includes(mesh) && !rods.includes(mesh))
+    const engineBox = new THREE.Box3()
     const pipeBox = new THREE.Box3()
-    for (const o of pipeObjects) pipeBox.expandByObject(o)
-    const allBox = engineBox.clone().union(pipeBox)
-    const extent = allBox.getSize(new THREE.Vector3()).length()
-    const camera = new THREE.PerspectiveCamera(37, 1, 0.002 * extent, 30 * extent)
+    const allBox = new THREE.Box3()
+    const camera = new THREE.PerspectiveCamera(37, 1, 0.001 * u, 100 * u)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     const fit = (name: string) => {
       const box = name === 'Pipe' ? pipeBox : name === 'Overview' ? allBox : engineBox
-      const target = box.getCenter(new THREE.Vector3())
-      const radius = box.getSize(new THREE.Vector3()).length() / 2
-      const direction = new THREE.Vector3(0.55, 0.35, 1).normalize()
-      const vertical = THREE.MathUtils.degToRad(camera.fov)
-      const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect)
-      const distance = (radius / Math.sin(Math.min(vertical, horizontal) / 2)) * 1.02
-      camera.position.copy(target).addScaledVector(direction, distance)
-      controls.target.copy(target)
-      controls.minDistance = 0.2 * extent
-      controls.maxDistance = 4 * extent
-      controls.update()
+      fitCutawayBox(camera, controls, box, new THREE.Vector3(0.55, 0.35, 1))
     }
     // Resizing keeps a chosen view framed until the user orbits away.
-    let fitted: string | null = 'Cylinder'
+    let fitted: string | null = null
     const leave = () => {
       fitted = null
     }
@@ -401,7 +408,29 @@ export function TwoStrokeView({
       fitted = name
       fit(name)
     }
-    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+    const positionAssemblies = (enabled: boolean) => {
+      for (const [i, parts] of assemblies.entries()) {
+        parts.head.position.y = enabled ? 1.85 * u : 0
+        parts.barrel.position.y = enabled ? 0.82 * u : 0
+        parts.intake.position.set(enabled ? parts.side * 0.5 * u : 0, 0, enabled ? -1.15 * u : 0)
+        parts.exhaust.position.set(enabled ? parts.side * 0.55 * u : 0, 0, enabled ? 1.25 * u : 0)
+        chambers[i].visible = !enabled
+      }
+      scene.updateMatrixWorld(true)
+      engineBox.makeEmpty()
+      for (const part of physicalParts) engineBox.expandByObject(part)
+      pipeBox.makeEmpty()
+      for (const part of pipeObjects) pipeBox.expandByObject(part)
+      allBox.copy(engineBox).union(pipeBox)
+      cameraPreset.current?.(enabled ? 'Overview' : 'Cylinder')
+    }
+    separateAssembliesRef.current = positionAssemblies
+    positionAssemblies(explodedViewRef.current)
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const room = new RoomEnvironment()
+    const environment = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    scene.environment = environment.texture
     scene.add(new THREE.HemisphereLight(0xc9d7df, 0x10161a, 0.7))
     const key = new THREE.DirectionalLight(0xfff5e8, 2.6)
     key.position.set(1, 2, 1.5)
@@ -413,32 +442,30 @@ export function TwoStrokeView({
         new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, (-(event.clientY - rect.top) / rect.height) * 2 + 1),
         camera,
       )
-      const hit = raycaster.intersectObjects([...pistons, ...chambers], false).find((h) => typeof h.object.userData.cylinder === 'number')
+      const hit = raycaster.intersectObjects(explodedViewRef.current ? pistons : [...pistons, ...chambers], false).find((h) => typeof h.object.userData.cylinder === 'number')
       if (hit) options.current.onSelect(hit.object.userData.cylinder)
     }
-    renderer.domElement.addEventListener('pointerup', click)
-    const resize = new ResizeObserver(() => {
-      const w = host.clientWidth,
-        h = Math.max(1, host.clientHeight - 112)
+    const stopPicking = onCutawayTap(renderer.domElement, click)
+    const stopSizing = observeCutawaySize(host, (w, h) => {
       renderer.setSize(w, h)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       if (fitted) fit(fitted)
     })
-    resize.observe(host)
     const up = new THREE.Vector3(0, 1, 0)
     const colour = new THREE.Color()
+    const crank = new THREE.Vector3()
+    const pin = new THREE.Vector3()
+    const rodDirection = new THREE.Vector3()
     const phaseOffsets = engine.firingOrder.map((_, c) => (engine.firingOrder.indexOf(c + 1) * ts.crankPhase * Math.PI) / 180)
-    let frame = 0,
-      last = performance.now(),
-      inspection = 0,
+    let inspection = 0,
       lastSample = -1,
       receivedAt = performance.now()
-    const animate = () => {
-      frame = requestAnimationFrame(animate)
-      const now = performance.now(),
-        dt = Math.min((now - last) / 1000, 0.05)
-      last = now
+    const stopDrawing = startCutawayLoop(renderer, scene, camera, controls, () => ({
+      sample: telemetry.current?.sample,
+      options: options.current,
+      moving: options.current.slow || (telemetry.current?.rpm ?? 0) > 0,
+    }), (now, dt) => {
       const t = telemetry.current
       if (t && t.sample !== lastSample) {
         lastSample = t.sample
@@ -457,11 +484,11 @@ export function TwoStrokeView({
         pistons[i].position.y = crown - pistonHeight / 2
         const pinY = crown - pinBelowCrown
         pins[i].position.y = pinY
-        const crank = new THREE.Vector3(pistons[i].position.x, crankY + r * Math.cos(phase), r * Math.sin(phase))
-        const pin = new THREE.Vector3(pistons[i].position.x, pinY, 0)
+        crank.set(pistons[i].position.x, crankY + r * Math.cos(phase), r * Math.sin(phase))
+        pin.set(pistons[i].position.x, pinY, 0)
         rods[i].position.copy(crank).add(pin).multiplyScalar(0.5)
         rods[i].scale.y = crank.distanceTo(pin)
-        rods[i].quaternion.setFromUnitVectors(up, pin.clone().sub(crank).normalize())
+        rods[i].quaternion.setFromUnitVectors(up, rodDirection.subVectors(pin, crank).normalize())
         webs[i].rotation.x = phase
         if (discs[i]) discs[i].rotation.x = phase
         const degrees = (phase * 180) / Math.PI
@@ -481,57 +508,54 @@ export function TwoStrokeView({
         sparks[i].emissiveIntensity = sinceSpark < ((advance + 25) * Math.PI) / 180 ? 6 : 0
         // A port glows while the crown (or, for the intake, the skirt) has uncovered it.
         const skirtBottom = crown - skirt
-        for (const p of ports)
-          if (p.cylinder === i) {
-            const open =
-              p.kind === 'intake' ? skirtBottom > p.top - 0.3 * u : crown < p.top - (p.kind === 'exhaust' ? drop : 0)
-            p.mat.emissiveIntensity = open ? 1.6 : 0.12
-            p.mat.opacity = open ? 0.95 : 0.5
-          }
+        for (const p of ports[i]) {
+          const open =
+            p.kind === 'intake' ? skirtBottom > p.top - 0.3 * u : crown < p.top - (p.kind === 'exhaust' ? drop : 0)
+          p.mat.emissiveIntensity = open ? 1.6 : 0.12
+          p.mat.opacity = open ? 0.95 : 0.5
+        }
         if (reeds[i]) reeds[i].rotation.x = -0.5 * (options.current.slow ? 0 : (t?.twoStroke?.reed?.[i] ?? 0))
         // Pipe pressure from the snapshot nearest this crank angle.
         const wave = t?.twoStroke?.pipeWave[i]
         const cells = t?.twoStroke?.pipeCells ?? 0
-        const geometry = pipeMeshes[i].geometry
-        const attribute = geometry.attributes.color as THREE.BufferAttribute
+        const pipe = pipeMeshes[i]
         if (wave && cells > 0 && wave.length === cells * WAVE_SNAPSHOTS) {
           const slot = Math.floor((phase / TAU) * WAVE_SNAPSHOTS) % WAVE_SNAPSHOTS
-          const rows = pipeMeshes[i].cells
-          const segmentsAround = pipeMeshes[i].around
-          for (let row = 0; row < rows.length; row++) {
-            const cell = Math.min(cells - 1, Math.floor(rows[row] * cells))
+          if (pipe.wave === wave && pipe.slot === slot) continue
+          pipe.wave = wave
+          pipe.slot = slot
+          for (let row = 0; row < pipe.rows; row++) {
+            const cell = Math.min(cells - 1, Math.floor(row * cells / (pipe.rows - 1)))
             pressureColour(wave[slot * cells + cell] - 101325, colour)
-            for (let k = 0; k < segmentsAround; k++) {
-              const v = row * segmentsAround + k
-              if (v * 3 + 2 < attribute.array.length) attribute.setXYZ(v, colour.r, colour.g, colour.b)
-            }
+            for (let k = 0; k < pipe.around; k++)
+              pipe.colours.setXYZ(row * pipe.around + k, colour.r, colour.g, colour.b)
           }
-          attribute.needsUpdate = true
+          pipe.colours.needsUpdate = true
         }
       }
-      controls.update()
-      renderer.render(scene, camera)
-    }
-    animate()
+    })
     return () => {
-      cancelAnimationFrame(frame)
-      resize.disconnect()
+      stopDrawing()
+      stopWatching()
+      stopSizing()
       cameraPreset.current = null
+      separateAssembliesRef.current = null
       controls.removeEventListener('start', leave)
       controls.dispose()
-      renderer.domElement.removeEventListener('pointerup', click)
+      stopPicking()
       for (const m of meshes) {
         m.geometry.dispose()
         const mats = Array.isArray(m.material) ? m.material : [m.material]
         for (const mat of mats) mat.dispose()
       }
-      scene.environment?.dispose()
+      environment.dispose()
+      pmrem.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
     // portTiming is derived from the engine.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, telemetry])
+  }, [engine, telemetry, explodedViewRef, separateAssembliesRef])
   const cylinders = Array.from({ length: engine.cylinders }, (_, i) => i)
   return (
     <div className="engine-viewport" ref={container} data-testid="engine-view">
@@ -548,20 +572,25 @@ export function TwoStrokeView({
         </span>
         <span>Ports glow while open · pipe: blue suction, orange pressure</span>
       </div>
-      <div className="camera-presets" role="group" aria-label="Engine camera views">
-        {['Cylinder', 'Pipe', 'Overview'].map((name) => (
-          <button key={name} type="button" disabled={failed} onClick={() => cameraPreset.current?.(name)} aria-label={`${name} camera view`}>
-            {name}
+      <div className="cutaway-controls">
+        <div className="camera-presets" role="group" aria-label="Engine camera views">
+          {['Cylinder', 'Pipe', 'Overview'].map((name) => (
+            <button key={name} type="button" disabled={failed} onClick={() => cameraPreset.current?.(name)} aria-label={`${name} camera view`}>
+              {name}
+            </button>
+          ))}
+          <button type="button" disabled={failed} aria-pressed={exploded} onClick={toggleExploded}>
+            Exploded
           </button>
-        ))}
-      </div>
-      <div className="cylinder-selector">
-        {cylinders.map((i) => (
-          <button key={i} className={selected === i ? 'selected' : ''} onClick={() => onSelect(i)} aria-label={`Inspect cylinder ${i + 1}`}>
-            CYL {i + 1}
-            <small>{twoStrokePhase(telemetry.current?.phases[i] ?? 0, timing)}</small>
-          </button>
-        ))}
+        </div>
+        <div className="cylinder-selector">
+          {cylinders.map((i) => (
+            <button key={i} className={selected === i ? 'selected' : ''} aria-pressed={selected === i} onClick={() => onSelect(i)} aria-label={`Inspect cylinder ${i + 1}`}>
+              CYL {i + 1}
+              <small>{twoStrokePhase(telemetry.current?.phases[i] ?? 0, timing)}</small>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

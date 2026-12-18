@@ -593,3 +593,24 @@ The Playwright release check in `tests/stage12.spec.ts` starts a Golf, operates 
 - `npm run build` and `npm run lint` passed. Vite still reports dependency annotation and large-chunk warnings. The production JS entry was 1,810 kB uncompressed and 540 kB gzip.
 - Focused Chromium and Firefox checks exercise the gzip recipe link in a second tab, both recipient choices, invalid input, the unverified full-run download, audio suspension and a forced mid-pull worker failure. After the fault both browsers retained a non-empty aborted run with its reason and completed a replacement pull without a page reload.
 - The full Chromium suite passed all 48 enabled cases. The four storage cases passed in the isolated run. The Firefox full-suite run was stopped at the user’s request. Focused Firefox release and storage results above still apply.
+
+## Stage 13 first cutaway pass (18 December 2026)
+
+The existing live Golf check measured 10 FPS and a 217 ms p95 frame interval over three seconds in headless Chromium 156.0.8078.4 with SwiftShader on Apple silicon. The Stage 12 run on this setup measured 9 FPS and 295 ms. These are individual software-rendered samples. They still fall below the provisional 30 FPS target, and representative hardware acceleration and phone GPU performance remain unmeasured. The same run completed the 1,800–2,600 RPM worker pull in 1,576 ms and recorded a coarse 3 ms audio callback peak.
+
+The first Chromium run passed 14 of 15 cases. The phone-width V8 exposed an overlap between the camera controls and the wrapped cylinder buttons. After giving the controls one measured layout region, all six focused Chromium checks passed: the three new Stage 13 cases, the four-stroke layout regression, the two-stroke single workflow and the live Golf performance check. The no-WebGL case verifies cylinder selection and a completed worker quick test. The production build and lint passed. Firefox was outside this batch.
+
+## Stage 13 exploded layouts and rendering profile (18 December 2026)
+
+The Chromium-only A/B profile ran the same live Golf at the same viewport size. The baseline was the preceding Stage 13 pass. During each separate three-second comparison the profile either submitted WebGL draw calls normally or counted and suppressed them while the live simulation, audio, view updates and most renderer work continued.
+
+| Headless Chromium 156 with SwiftShader | FPS | p95 frame interval | WebGL calls attempted per animation frame |
+| --- | ---: | ---: | ---: |
+| Before, rendering enabled | 7 | 433 ms | 628 |
+| Before, drawing suppressed | 55 | 17 ms | 379 |
+| After, rendering enabled | 32 | 67 ms | 144 |
+| After, drawing suppressed | 54 | 17 ms | 144 |
+
+The gap with draw submission suppressed identifies the rendering path as the main source of frame delays in this setup. The change batches rigid inline-four details, removes multisampling and live shadow maps, and scales the render buffer down under sustained load. An independent live Golf release check measured 29 FPS and 113 ms p95, compared with 10 FPS and 217 ms in the previous pass. The gains vary between short samples. Neither result establishes hardware GPU performance or eliminates the remaining dips. The simulation and audio had identical code in both profiles. The two-stroke twin pipe still has a separate audio callback budget, measured in the Stage 12 section.
+
+The broader Chromium batch passed 14 checks before the final raster changes. The final eight focused Chromium checks passed after those changes, including every exploded layout, keyboard and phone interaction, no-WebGL operation, the live Golf comparison and a two-stroke worker pull. Production build, lint and `git diff --check` passed.
