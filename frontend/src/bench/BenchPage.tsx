@@ -3269,6 +3269,9 @@ export function BenchPage() {
               RESEARCH MODEL · CRANKSHAFT ESTIMATES · NO REAL-WORLD TUNING
               CLAIMS
             </span>
+            <span>
+              MADE BY <a href="https://rh-development.co.uk/">RH DEVELOPMENT</a>
+            </span>
             <details>
               <summary>Simulation diagnostics</summary>
               <p>

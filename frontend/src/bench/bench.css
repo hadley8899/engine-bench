@@ -420,6 +420,9 @@
   font-size: 9px;
   letter-spacing: 1px;
 }
+.bench-footer a {
+  color: inherit;
+}
 @media (min-width: 1600px) {
   .engine-viewport {
     height: 410px;
