@@ -42,7 +42,9 @@ export const ForgotPasswordPage = () => {
         <Typography variant="h4" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Forgot password
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           We will email you a secure reset link.
         </Typography>
         {status ? <Alert severity="success">{status}</Alert> : null}
@@ -67,5 +69,5 @@ export const ForgotPasswordPage = () => {
         </Link>
       </Stack>
     </AuthLayout>
-  )
+  );
 }

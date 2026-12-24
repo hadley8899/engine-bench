@@ -42,7 +42,7 @@ Model 1.23.0 and engine schema 11 add piston oil jets, a smoothed turbine inlet 
 ## Repository map
 
 - `frontend/`: Vite, React, TypeScript, routing, auth, MUI layout/theme, user/session settings and notifications. The implemented core/hosts are in `src/sim`, with 3D/audio/charts/session UI in `src/bench`.
-- `backend/`: Laravel 12 API, mail, models, migrations, factories, seeders and Pest feature tests.
+- `backend/`: Laravel 13 API, mail, models, migrations, factories, seeders and Pest feature tests.
 - `scripts/setup.sh`: creates missing local environments, installs dependencies and starts the development backend.
 - `scripts/create-project.py`: inherited template-copy helper. Prefer Project Base for creating future generic applications; Engine Bench will acquire product-specific code.
 - `PLAN.md`: agreed scope, architecture direction, stages and acceptance checks.

@@ -13,7 +13,9 @@ const SettingsSectionCard = ({ title, description, to, cta }: SettingsSectionCar
     <CardContent>
       <Stack spacing={1}>
         <Typography variant="h6">{title}</Typography>
-        <Typography color="text.secondary">{description}</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>{description}</Typography>
       </Stack>
     </CardContent>
     <CardActions>
@@ -34,7 +36,9 @@ export const SettingsHomePage = () => {
         <Typography variant="h3" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Settings
         </Typography>
-        <Typography color="text.secondary">Choose a settings section to manage.</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>Choose a settings section to manage.</Typography>
       </Stack>
 
       <Grid container spacing={2}>
@@ -56,5 +60,5 @@ export const SettingsHomePage = () => {
         </Grid>
       </Grid>
     </Stack>
-  )
+  );
 }

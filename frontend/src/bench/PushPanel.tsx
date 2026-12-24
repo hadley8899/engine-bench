@@ -117,7 +117,13 @@ export function PushPanel({
           <MenuItem value="failure">A failure</MenuItem>
         </TextField>
       </div>
-      <Stack direction="row" spacing={1} mt={2} alignItems="center">
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          mt: 2,
+          alignItems: "center"
+        }}>
         {running ? (
           <Button variant="outlined" color="warning" onClick={onStop}>
             Stop push
@@ -221,5 +227,5 @@ export function PushPanel({
         </>
       )}
     </div>
-  )
+  );
 }

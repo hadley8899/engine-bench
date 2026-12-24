@@ -803,7 +803,7 @@ export function BenchPage() {
       validateEngine(draft)
       return ''
     } catch (e) {
-      return e instanceof Error ? e.message.replace(/\.$/, '') : 'Build'
+      return e instanceof Error ? e.message.replace(/\.$/, '') : 'Build';
     }
   }, [draft, draftErrors])
   const envErrors = useMemo(() => conditionErrors(conditions), [conditions])
@@ -2811,7 +2811,9 @@ export function BenchPage() {
                           />
                         ))}
                     </div>
-                    <Stack direction="row" spacing={1} mt={2}>
+                    <Stack direction="row" spacing={1} sx={{
+                      mt: 2
+                    }}>
                       <Button
                         variant="contained"
                         disabled={dynoBlocked}
@@ -2914,7 +2916,9 @@ export function BenchPage() {
                       slotProps={{ htmlInput: { min: 1000, max: 6000, step: 100 } }}
                       onValueChange={setAuditionRpm}
                     />
-                    <Stack direction="row" spacing={1} mt={2}>
+                    <Stack direction="row" spacing={1} sx={{
+                      mt: 2
+                    }}>
                       <Button
                         disabled={!baseline || activeTest || busy}
                         onClick={() => void audition(baseline, 'Baseline')}
@@ -3094,7 +3098,13 @@ export function BenchPage() {
                     />
                   </div>
                 </div>
-                <Stack direction="row" spacing={2} alignItems="center" mb={2}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    alignItems: "center",
+                    mb: 2
+                  }}>
                   <FormControlLabel
                     control={
                       <Switch
@@ -3231,8 +3241,10 @@ export function BenchPage() {
                   className="drive-resets"
                   direction="row"
                   spacing={1}
-                  flexWrap="wrap"
                   useFlexGap
+                  sx={{
+                    flexWrap: "wrap"
+                  }}
                 >
                   <Button
                     disabled={activeTest}
@@ -3392,6 +3404,6 @@ export function BenchPage() {
         </Dialog>
       </div>
     </ThemeProvider>
-  )
+  );
 
 }

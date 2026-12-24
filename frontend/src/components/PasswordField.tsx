@@ -22,15 +22,17 @@ export const PasswordField = ({ label, value, onChange, name, autoComplete }: Pa
       onChange={(event) => onChange(event.target.value)}
       autoComplete={autoComplete}
       fullWidth
-      InputProps={{
-        endAdornment: (
-          <InputAdornment position="end">
-            <IconButton aria-label="toggle password visibility" onClick={() => setShow((prev) => !prev)}>
-              {show ? <VisibilityOff /> : <Visibility />}
-            </IconButton>
-          </InputAdornment>
-        ),
+      slotProps={{
+        input: {
+          endAdornment: (
+            <InputAdornment position="end">
+              <IconButton aria-label="toggle password visibility" onClick={() => setShow((prev) => !prev)}>
+                {show ? <VisibilityOff /> : <Visibility />}
+              </IconButton>
+            </InputAdornment>
+          ),
+        }
       }}
     />
-  )
+  );
 }

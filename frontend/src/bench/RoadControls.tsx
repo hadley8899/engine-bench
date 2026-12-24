@@ -87,7 +87,14 @@ export function RoadControls({
               </MenuItem>
             )}
           </TextField>
-          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{
+              alignItems: "center",
+              flexWrap: "wrap"
+            }}>
             <Button
               variant="outlined"
               size="small"
@@ -149,5 +156,5 @@ export function RoadControls({
         </>
       )}
     </div>
-  )
+  );
 }

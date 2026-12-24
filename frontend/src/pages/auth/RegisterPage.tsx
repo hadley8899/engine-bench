@@ -40,7 +40,9 @@ export const RegisterPage = () => {
         <Typography variant="h4" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Register
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           A few details and you are ready to go.
         </Typography>
         <TextField
@@ -75,5 +77,5 @@ export const RegisterPage = () => {
         </Button>
       </Stack>
     </AuthLayout>
-  )
+  );
 }

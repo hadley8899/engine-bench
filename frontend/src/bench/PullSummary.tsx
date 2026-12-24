@@ -33,7 +33,9 @@ export function PullSummary({
   const knock = knockSummary(run)
   return (
     <div className="run-summary" data-testid="run-summary">
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{
+        alignItems: "center"
+      }}>
         <Chip
           size="small"
           color={run.status === 'complete' ? 'success' : 'warning'}
@@ -134,5 +136,5 @@ export function PullSummary({
       )}
       {run.reason && <p>{run.reason}</p>}
     </div>
-  )
+  );
 }

@@ -84,7 +84,9 @@ export const ActiveSessionsSettingsPage = () => {
         <Typography variant="h3" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Active Sessions
         </Typography>
-        <Typography color="text.secondary">
+        <Typography sx={{
+          color: "text.secondary"
+        }}>
           Review the browsers and devices signed in to your account.
         </Typography>
       </Stack>
@@ -93,27 +95,47 @@ export const ActiveSessionsSettingsPage = () => {
 
       <Paper elevation={0} className="auth-card" sx={{ p: { xs: 3, md: 4 } }}>
         {loading ? (
-          <Stack alignItems="center" py={4}><CircularProgress /></Stack>
+          <Stack
+            sx={{
+              alignItems: "center",
+              py: 4
+            }}><CircularProgress /></Stack>
         ) : (
           <Stack spacing={2.5}>
             {sessions.length === 0 ? (
-              <Typography color="text.secondary">No active sessions found.</Typography>
+              <Typography sx={{
+                color: "text.secondary"
+              }}>No active sessions found.</Typography>
             ) : sessions.map((session, index) => (
               <Stack key={session.uuid} spacing={2}>
                 {index > 0 ? <Divider /> : null}
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ sm: 'center' }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: { sm: 'center' }
+                  }}>
                   <Stack spacing={0.5}>
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h6">{session.display_name}</Typography>
                       {session.is_current ? <Chip label="Current session" color="success" size="small" /> : null}
                     </Stack>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       IP address: {session.ip_address ?? 'Unknown'}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Last active: {formatDate(session.last_used_at)} · Signed in: {formatDate(session.created_at)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Stays signed in while active · Idle expiry: {formatDate(session.expires_at)}
                     </Typography>
                   </Stack>
@@ -130,9 +152,13 @@ export const ActiveSessionsSettingsPage = () => {
             ))}
 
             <Divider />
-            <Stack spacing={1} alignItems="flex-start">
+            <Stack spacing={1} sx={{
+              alignItems: "flex-start"
+            }}>
               <Typography variant="h6">Sign out everywhere</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Revokes every active session for your account, including this browser.
               </Typography>
               <Button variant="contained" color="error" disabled={signingOutAll || loading} onClick={() => void signOutAll()}>
@@ -143,5 +169,5 @@ export const ActiveSessionsSettingsPage = () => {
         )}
       </Paper>
     </Stack>
-  )
+  );
 }

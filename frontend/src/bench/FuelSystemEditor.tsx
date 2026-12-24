@@ -64,7 +64,10 @@ export function FuelSystemEditor({
               onValueChange={(n) =>
                 onChange(
                   (current) =>
-                    ({ ...current, [f.key]: n / f.scale }) as FuelSystem,
+                    (({
+                      ...current,
+                      [f.key]: n / f.scale
+                    }) as FuelSystem),
                 )
               }
             />
@@ -81,7 +84,10 @@ export function FuelSystemEditor({
               onChange={(e) =>
                 onChange(
                   (current) =>
-                    ({ ...current, [t.key]: e.target.checked }) as FuelSystem,
+                    (({
+                      ...current,
+                      [t.key]: e.target.checked
+                    }) as FuelSystem),
                 )
               }
             />
@@ -91,5 +97,5 @@ export function FuelSystemEditor({
       ))}
       <p className="cranking-note">{fuelNotes[value.kind]}</p>
     </div>
-  )
+  );
 }

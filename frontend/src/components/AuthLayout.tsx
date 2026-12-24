@@ -13,7 +13,9 @@ export const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProp
   return (
     <Box className="app-shell">
       <Container maxWidth="lg">
-        <Grid container spacing={4} alignItems="stretch">
+        <Grid container spacing={4} sx={{
+          alignItems: "stretch"
+        }}>
           <Grid size={{ xs: 12, lg: 5 }} sx={{ display: 'flex' }}>
             <Stack spacing={3} className="fade-in">
               <Typography variant="h5">{appName}</Typography>
@@ -42,7 +44,11 @@ export const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProp
                 {children}
               </Stack>
                 {footer ? (
-                    <Box mt={2} textAlign={{ xs: 'left' }}>
+                    <Box
+                      sx={{
+                        mt: 2,
+                        textAlign: { xs: 'left' }
+                      }}>
                         {footer}
                     </Box>
                 ) : null}
@@ -52,5 +58,5 @@ export const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProp
         </Grid>
       </Container>
     </Box>
-  )
+  );
 }

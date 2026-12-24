@@ -141,10 +141,13 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     >
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent={sidebarCollapsed ? 'center' : 'space-between'}
-        sx={{ minHeight: 48, px: sidebarCollapsed ? 0 : 1.5, mb: 2 }}
-      >
+        sx={{
+          alignItems: "center",
+          justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+          minHeight: 48,
+          px: sidebarCollapsed ? 0 : 1.5,
+          mb: 2
+        }}>
         {!sidebarCollapsed ? (
           <Typography
             variant="h6"
@@ -226,11 +229,15 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         <>
           <Divider sx={{ my: 3 }} />
           <Stack spacing={1} sx={{ px: 1.5 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               Signed in as
             </Typography>
             <Typography variant="body2">{user?.name}</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {user?.email}
             </Typography>
           </Stack>
@@ -267,7 +274,9 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
           ) : null}
           <Typography variant="h6">{appName}</Typography>
           <Box sx={{ flexGrow: 1 }} />
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Tooltip title="Notifications">
               <IconButton size="large" onClick={(event) => void openNotificationsMenu(event)}>
                 <Badge color="error" badgeContent={unreadCount} max={99}>
@@ -438,15 +447,21 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
                   {title}
                 </Typography>
                 {message ? (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      display: 'block',
+                      mt: 0.5
+                    }}>
                     {message}
                   </Typography>
                 ) : null}
               </MenuItem>
-            )
+            );
           })
         )}
       </Menu>
     </Box>
-  )
+  );
 }

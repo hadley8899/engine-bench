@@ -137,10 +137,10 @@ export function InductionEditor({
                   onChange={(e) =>
                     onChange(
                       (current) =>
-                        ({
+                        (({
                           ...current,
-                          [toggle.key]: e.target.checked,
-                        }) as Induction,
+                          [toggle.key]: e.target.checked
+                        }) as Induction),
                     )
                   }
                 />
@@ -158,5 +158,5 @@ export function InductionEditor({
         </>
       )}
     </div>
-  )
+  );
 }

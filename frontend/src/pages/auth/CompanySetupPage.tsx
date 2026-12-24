@@ -33,7 +33,9 @@ export const CompanySetupPage = () => {
         <Typography variant="h4" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Workspace details
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Choose a name your team will recognize on the dashboard.
         </Typography>
         <TextField
@@ -47,5 +49,5 @@ export const CompanySetupPage = () => {
         </Button>
       </Stack>
     </AuthLayout>
-  )
+  );
 }

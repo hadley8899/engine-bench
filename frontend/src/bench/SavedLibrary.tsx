@@ -267,7 +267,9 @@ export function SavedLibrary({
         members. Switching workspaces keeps your local bench; check the
         destination before saving.
       </p>
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={1} useFlexGap sx={{
+        flexWrap: "wrap"
+      }}>
         <Button
           variant="contained"
           disabled={!libraryReady || busy || locked || dirty}
@@ -379,7 +381,9 @@ export function SavedLibrary({
                 </Button>
               </div>
             ))}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Button
                 disabled={buildPage <= 1 || busy}
                 onClick={() => setBuildPage((v) => v - 1)}
@@ -419,7 +423,9 @@ export function SavedLibrary({
                   </span>
                 </div>
                 {value.reason && <small>{value.reason}</small>}
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={1} useFlexGap sx={{
+                  flexWrap: "wrap"
+                }}>
                   <Button
                     size="small"
                     disabled={busy || locked}
@@ -454,7 +460,9 @@ export function SavedLibrary({
                 </Stack>
               </div>
             ))}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Button
                 disabled={runPage <= 1 || busy}
                 onClick={() => setRunPage((v) => v - 1)}
@@ -475,5 +483,5 @@ export function SavedLibrary({
         </div>
       )}
     </Paper>
-  )
+  );
 }

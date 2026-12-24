@@ -152,165 +152,172 @@ export function MapEditor({
   if (!maps) return null
   return (
     <div className="induction-editor" data-testid="map-editor">
-        <>
-          <Tabs
-            value={shown}
-            onChange={(_, v: MapTable) => {
-              setTable(v)
-              setSelection(null)
-            }}
-            variant="scrollable"
-          >
-            <Tab value="ignition" label="Ignition" />
-            <Tab value="lambda" label="Target λ" />
-            {turbo && <Tab value="boost" label="Boost" />}
-            {maps.torque && <Tab value="torque" label="Torque request" />}
-            {camMaps && <Tab value="intakeCam" label="Intake cam" />}
-            {camMaps && <Tab value="exhaustCam" label="Exhaust cam" />}
-          </Tabs>
-          <p className="cranking-note">
-            {spec.help}
-            {shown === 'lambda' && carburettor &&
-              ' A carburettor cannot follow this map; its jets set the mixture.'}
+      <>
+        <Tabs
+          value={shown}
+          onChange={(_, v: MapTable) => {
+            setTable(v)
+            setSelection(null)
+          }}
+          variant="scrollable"
+        >
+          <Tab value="ignition" label="Ignition" />
+          <Tab value="lambda" label="Target λ" />
+          {turbo && <Tab value="boost" label="Boost" />}
+          {maps.torque && <Tab value="torque" label="Torque request" />}
+          {camMaps && <Tab value="intakeCam" label="Intake cam" />}
+          {camMaps && <Tab value="exhaustCam" label="Exhaust cam" />}
+        </Tabs>
+        <p className="cranking-note">
+          {spec.help}
+          {shown === 'lambda' && carburettor &&
+            ' A carburettor cannot follow this map; its jets set the mixture.'}
+        </p>
+        {liveValue !== null && live && (
+          <p className="map-live" data-testid="map-live">
+            Running at {Math.round(live.rpm).toLocaleString()} RPM,{' '}
+            {pedalTable
+              ? `${Math.round(live.throttle * 100)}% throttle`
+              : `${Math.round(live.load / 1000)} kPa`}
+            : <b>{liveValue.toFixed(spec.digits)}{spec.unit}</b>
+            {shown === 'torque' && (
+              <> · plate {Math.round(live.throttlePlate * 100)}%</>
+            )}
           </p>
-          {liveValue !== null && live && (
-            <p className="map-live" data-testid="map-live">
-              Running at {Math.round(live.rpm).toLocaleString()} RPM,{' '}
-              {pedalTable
-                ? `${Math.round(live.throttle * 100)}% throttle`
-                : `${Math.round(live.load / 1000)} kPa`}
-              : <b>{liveValue.toFixed(spec.digits)}{spec.unit}</b>
-              {shown === 'torque' && (
-                <> · plate {Math.round(live.throttlePlate * 100)}%</>
-              )}
-            </p>
-          )}
-          <div className="map-scroll">
-            <table className="map-table">
-              <thead>
-                <tr>
-                  <th className="map-corner">
-                    {pedalTable ? 'Throttle %' : 'kPa'} \ RPM
+        )}
+        <div className="map-scroll">
+          <table className="map-table">
+            <thead>
+              <tr>
+                <th className="map-corner">
+                  {pedalTable ? 'Throttle %' : 'kPa'} \ RPM
+                </th>
+                {maps.rpm.map((r, i) => (
+                  <th key={i}>
+                    <Cell
+                      value={r}
+                      digits={0}
+                      label={`RPM breakpoint ${i + 1}`}
+                      invalid={badRpm[i]}
+                      className="axis"
+                      disabled={disabled}
+                      onCommit={(v) =>
+                        setAxis('rpm', i, Math.min(25000, Math.max(0, v)))
+                      }
+                    />
                   </th>
-                  {maps.rpm.map((r, i) => (
-                    <th key={i}>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows
+                .map((value, r) => ({ value, r }))
+                .reverse()
+                .map(({ value, r }) => (
+                  <tr key={r}>
+                    <th>
                       <Cell
-                        value={r}
+                        value={value * rowScale}
                         digits={0}
-                        label={`RPM breakpoint ${i + 1}`}
-                        invalid={badRpm[i]}
+                        label={`${pedalTable ? 'Throttle' : 'Load'} breakpoint ${r + 1}`}
+                        invalid={badRows[r]}
                         className="axis"
                         disabled={disabled}
                         onCommit={(v) =>
-                          setAxis('rpm', i, Math.min(25000, Math.max(0, v)))
+                          setAxis(
+                            rowAxis,
+                            r,
+                            Math.min(rowLimits[1], Math.max(rowLimits[0], v)) /
+                              rowScale,
+                          )
                         }
                       />
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows
-                  .map((value, r) => ({ value, r }))
-                  .reverse()
-                  .map(({ value, r }) => (
-                    <tr key={r}>
-                      <th>
-                        <Cell
-                          value={value * rowScale}
-                          digits={0}
-                          label={`${pedalTable ? 'Throttle' : 'Load'} breakpoint ${r + 1}`}
-                          invalid={badRows[r]}
-                          className="axis"
-                          disabled={disabled}
-                          onCommit={(v) =>
-                            setAxis(
-                              rowAxis,
-                              r,
-                              Math.min(rowLimits[1], Math.max(rowLimits[0], v)) /
-                                rowScale,
-                            )
-                          }
-                        />
-                      </th>
-                      {maps.rpm.map((rpm, c) => {
-                        const v = maps[shown]![r][c] * spec.scale
-                        const share = (v - spec.min) / (spec.max - spec.min)
-                        return (
-                          <td
-                            key={c}
-                            style={{
-                              background: `hsl(${spec.hue(share)} 55% 22%)`,
-                            }}
-                            className={[
-                              liveCell?.r === r && liveCell.c === c ? 'live' : '',
-                              inSelection(r, c) ? 'selected' : '',
-                            ].join(' ')}
-                          >
-                            <Cell
-                              value={v}
-                              digits={spec.digits}
-                              label={`${spec.label} at ${rpm} RPM, ${pedalTable ? `${Math.round(value * 100)}% throttle` : `${Math.round(value / 1000)} kPa`}`}
-                              invalid={v < spec.min || v > spec.max}
-                              disabled={disabled}
-                              onSelect={(extend) =>
-                                setSelection((s) =>
-                                  extend && s
-                                    ? { ...s, r1: r, c1: c }
-                                    : { r0: r, c0: c, r1: r, c1: c },
-                                )
-                              }
-                              onCommit={(n) => setCell(r, c, n)}
-                            />
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-            <span className="map-scope">
-              {selection ? 'Selection:' : 'Whole table:'}
-            </span>
-            <Button size="small" variant="outlined" disabled={disabled} onClick={() => adjust(-spec.step)}>
-              −{spec.step}
-              {spec.unit}
+                    {maps.rpm.map((rpm, c) => {
+                      const v = maps[shown]![r][c] * spec.scale
+                      const share = (v - spec.min) / (spec.max - spec.min)
+                      return (
+                        <td
+                          key={c}
+                          style={{
+                            background: `hsl(${spec.hue(share)} 55% 22%)`,
+                          }}
+                          className={[
+                            liveCell?.r === r && liveCell.c === c ? 'live' : '',
+                            inSelection(r, c) ? 'selected' : '',
+                          ].join(' ')}
+                        >
+                          <Cell
+                            value={v}
+                            digits={spec.digits}
+                            label={`${spec.label} at ${rpm} RPM, ${pedalTable ? `${Math.round(value * 100)}% throttle` : `${Math.round(value / 1000)} kPa`}`}
+                            invalid={v < spec.min || v > spec.max}
+                            disabled={disabled}
+                            onSelect={(extend) =>
+                              setSelection((s) =>
+                                extend && s
+                                  ? { ...s, r1: r, c1: c }
+                                  : { r0: r, c0: c, r1: r, c1: c },
+                              )
+                            }
+                            onCommit={(n) => setCell(r, c, n)}
+                          />
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            flexWrap: "wrap",
+            alignItems: "center"
+          }}>
+          <span className="map-scope">
+            {selection ? 'Selection:' : 'Whole table:'}
+          </span>
+          <Button size="small" variant="outlined" disabled={disabled} onClick={() => adjust(-spec.step)}>
+            −{spec.step}
+            {spec.unit}
+          </Button>
+          <Button size="small" variant="outlined" disabled={disabled} onClick={() => adjust(spec.step)}>
+            +{spec.step}
+            {spec.unit}
+          </Button>
+          {selection && (
+            <Button size="small" onClick={() => setSelection(null)}>
+              Clear selection
             </Button>
-            <Button size="small" variant="outlined" disabled={disabled} onClick={() => adjust(spec.step)}>
-              +{spec.step}
-              {spec.unit}
-            </Button>
-            {selection && (
-              <Button size="small" onClick={() => setSelection(null)}>
-                Clear selection
-              </Button>
-            )}
-            <Button
-              size="small"
-              disabled={disabled}
-              onClick={() => {
-                const single = singleValue(engine, shown)
-                update((m) => ({
-                  ...m,
-                  [shown]: m[shown]!.map((row) => row.map(() => single)),
-                }))
-                setSelection(null)
-              }}
-            >
-              Fill with the single value
-            </Button>
-          </Stack>
-          <p className="cranking-note">
-            Click a cell to select it, shift-click to select a block. Values
-            between breakpoints are interpolated and held flat beyond the
-            ends. The outlined cell is nearest the running engine; with Live
-            updates on, edits reach it straight away.
-          </p>
-        </>
+          )}
+          <Button
+            size="small"
+            disabled={disabled}
+            onClick={() => {
+              const single = singleValue(engine, shown)
+              update((m) => ({
+                ...m,
+                [shown]: m[shown]!.map((row) => row.map(() => single)),
+              }))
+              setSelection(null)
+            }}
+          >
+            Fill with the single value
+          </Button>
+        </Stack>
+        <p className="cranking-note">
+          Click a cell to select it, shift-click to select a block. Values
+          between breakpoints are interpolated and held flat beyond the
+          ends. The outlined cell is nearest the running engine; with Live
+          updates on, edits reach it straight away.
+        </p>
+      </>
     </div>
-  )
+  );
 }
 
 /** Switches the build between single values and engine-management maps. */

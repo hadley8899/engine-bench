@@ -162,9 +162,13 @@ export const UserManagementSettingsPage = () => {
         <Stack spacing={2}>
           <Typography variant="h6">Current users</Typography>
           {loading ? (
-            <Typography color="text.secondary">Loading users...</Typography>
+            <Typography sx={{
+              color: "text.secondary"
+            }}>Loading users...</Typography>
           ) : users.length === 0 ? (
-            <Typography color="text.secondary">No team members yet.</Typography>
+            <Typography sx={{
+              color: "text.secondary"
+            }}>No team members yet.</Typography>
           ) : (
             <Stack spacing={2}>
               {users.map((member) => (
@@ -172,16 +176,21 @@ export const UserManagementSettingsPage = () => {
                   key={member.uuid}
                   direction={{ xs: 'column', md: 'row' }}
                   spacing={2}
-                  alignItems={{ xs: 'flex-start', md: 'center' }}
-                  justifyContent="space-between"
-                >
+                  sx={{
+                    alignItems: { xs: 'flex-start', md: 'center' },
+                    justifyContent: "space-between"
+                  }}>
                   <Stack spacing={0.5}>
                     <Typography>{member.user.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {member.user.email}
                     </Typography>
                   </Stack>
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <TextField
                       select
                       size="small"
@@ -217,7 +226,9 @@ export const UserManagementSettingsPage = () => {
       <Paper elevation={0} className="auth-card" sx={{ p: { xs: 3, md: 4 } }}>
         <Stack spacing={2}>
           <Typography variant="h6">Add a user</Typography>
-          <Typography color="text.secondary" variant="body2">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             New users receive a reset link to set their password.
           </Typography>
           <Button variant="contained" onClick={() => setAddOpen(true)} disabled={!canManage}>
@@ -313,5 +324,5 @@ export const UserManagementSettingsPage = () => {
         </DialogActions>
       </Dialog>
     </Stack>
-  )
+  );
 }

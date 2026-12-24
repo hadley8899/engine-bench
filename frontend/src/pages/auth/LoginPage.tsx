@@ -77,7 +77,9 @@ export const LoginPage = () => {
         <Typography variant="h4" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Login
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Use your email address and password to continue.
         </Typography>
         <TextField
@@ -106,7 +108,9 @@ export const LoginPage = () => {
           >
             Resend verification email
           </Button>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {resendCooldown > 0
               ? `You can resend in ${resendCooldown}s.`
               : 'Use the email address you registered with.'}
@@ -133,5 +137,5 @@ export const LoginPage = () => {
           )
         : null}
     </AuthLayout>
-  )
+  );
 }

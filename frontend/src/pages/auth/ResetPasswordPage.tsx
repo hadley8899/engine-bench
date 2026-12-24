@@ -44,7 +44,9 @@ export const ResetPasswordPage = () => {
         <Typography variant="h4" sx={{ fontFamily: '"Saira Condensed", "Saira", sans-serif' }}>
           Reset password
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Enter the reset token and a new password below.
         </Typography>
         {status ? <Alert severity="success">{status}</Alert> : null}
@@ -79,5 +81,5 @@ export const ResetPasswordPage = () => {
         </Button>
       </Stack>
     </AuthLayout>
-  )
+  );
 }

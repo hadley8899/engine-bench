@@ -11,10 +11,12 @@ export const DashboardPage = () => {
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Stack spacing={2}>
           <Typography variant="h5">Welcome, {user?.name}</Typography>
-          <Typography color="text.secondary">Your workspace, {company?.name}, is ready.</Typography>
+          <Typography sx={{
+            color: "text.secondary"
+          }}>Your workspace, {company?.name}, is ready.</Typography>
           <Button component={Link} to="/settings" sx={{ alignSelf: 'flex-start' }}>Open settings</Button>
         </Stack>
       </Paper>
     </Stack>
-  )
+  );
 }
