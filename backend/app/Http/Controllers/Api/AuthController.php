@@ -79,16 +79,11 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $status = Password::sendResetLink($request->only('email'));
-
-        if ($status !== Password::RESET_LINK_SENT) {
-            return response()->json([
-                'message' => __($status),
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        // Same answer, and just as quickly, for an unknown address, so this cannot show who has an account.
+        defer(fn () => Password::sendResetLink($request->only('email')));
 
         return response()->json([
-            'message' => __($status),
+            'message' => 'If that address has an account, we have emailed it a link.',
         ]);
     }
 
@@ -111,8 +106,9 @@ class AuthController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
+            // One message for every failure, so an unknown address looks the same as a wrong link.
             return response()->json([
-                'message' => __($status),
+                'message' => __(Password::INVALID_TOKEN),
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 

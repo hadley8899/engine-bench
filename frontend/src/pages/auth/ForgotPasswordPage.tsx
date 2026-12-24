@@ -19,7 +19,7 @@ export const ForgotPasswordPage = () => {
 
     try {
       const response = await forgotPassword(email)
-      setStatus('Reset link sent. Check your email for next steps.')
+      setStatus('If that address has an account, we have emailed it a link. Check your inbox.')
       if (response.token) {
         setToken(response.token)
       }
